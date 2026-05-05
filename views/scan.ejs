@@ -1,0 +1,2072 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scan — <%= report.target.packageName %> — repo-fixer-agent</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/mobile.css">
+    <script src="/js/mobile.js" defer></script>
+    <script>
+    (function() {
+      const t = localStorage.getItem('theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  </head>
+
+  <body>
+    <!-- Global Agent Status Banner -->
+    <div id="globalAgentBanner" class="global-agent-banner">
+      <div class="gab-pulse"></div>
+      <div class="gab-text">
+        <span>🤖 Agent is <strong id="gabStatus">running</strong></span>
+        <span class="gab-step" id="gabStep"></span>
+      </div>
+      <a href="#" class="gab-link" id="gabLink" onclick="openOutputPanel(); return false;">View Progress →</a>
+    </div>
+
+    <!-- Mobile nav backdrop -->
+    <div class="mobile-nav-backdrop" id="mobileNavBackdrop"></div>
+    <!-- Explorer overlay (mobile) -->
+    <div class="explorer-overlay" id="explorerOverlay"></div>
+
+    <!-- Loading overlay -->
+    <div id="loadingOverlay" class="loading-overlay hidden">
+      <div class="loading-content">
+        <div class="spinner"></div>
+        <p class="loading-text" id="loadingTitle">Working…</p>
+        <p class="loading-sub" id="loadingSub">This may take a moment</p>
+        <div class="loading-elapsed" id="loadingElapsed"></div>
+        <div class="progress-container">
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="fixProgressBar"></div>
+          </div>
+          <div class="progress-steps" id="fixSteps">
+            <div class="progress-step" id="fix-step-run">
+              <span class="progress-step-icon">⏳</span>
+              <span id="fix-step-run-text">Running npm audit fix…</span>
+            </div>
+            <div class="progress-step" id="fix-step-scan">
+              <span class="progress-step-icon">⏳</span>
+              <span>Re-scanning project…</span>
+            </div>
+            <div class="progress-step" id="fix-step-report">
+              <span class="progress-step-icon">⏳</span>
+              <span>Generating updated report…</span>
+            </div>
+          </div>
+        </div>
+        <div class="loading-tip" id="loadingTip" style="display:none;"></div>
+      </div>
+    </div>
+
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="logo">
+        <span class="logo-icon">🔧</span>
+        <span class="logo-text">repo-fixer-agent</span>
+        <span class="logo-badge">v2.0</span>
+      </a>
+        <button class="nav-hamburger" id="navHamburger" aria-label="Toggle menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <nav>
+          <button class="explorer-btn" onclick="toggleExplorer()" title="Toggle Explorer" style="font-size:1.1rem;margin-right:4px;">
+            <span>📂</span>
+          </button>
+          <a href="/">Dashboard</a>
+          <a href="/settings">Settings</a>
+          <a href="/api">API</a>
+          <button class="explorer-btn" onclick="toggleOutputPanel()" title="Toggle Output Panel" style="font-size:1.1rem;margin-left:4px;">
+            <span>⌨</span>
+          </button>
+          <button class="explorer-btn" onclick="toggleRightPanel()" title="Toggle Details Panel" style="font-size:1.1rem;margin-left:2px;">
+            <span>📊</span>
+          </button>
+          <div class="theme-toggle" onclick="toggleTheme()">
+            <span class="theme-icon" id="themeIcon">🌙</span>
+            <div class="theme-switch"></div>
+            <span class="theme-toggle-label" id="themeLabel">Dark</span>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <div class="app-shell">
+      <!-- ============================================================ -->
+      <!-- Explorer Sidebar                                              -->
+      <!-- ============================================================ -->
+      <aside class="explorer" id="explorerSidebar">
+        <div class="explorer-header">
+          <h3>
+            🗂️ Projects
+            <% if (projects.length> 0) { %>
+              <span class="explorer-count"><%= projects.length %></span>
+              <% } %>
+          </h3>
+          <div class="explorer-actions">
+            <a href="/" class="explorer-btn" title="New Scan">➕</a>
+            <button class="explorer-btn" onclick="toggleExplorer()" title="Collapse">✕</button>
+          </div>
+        </div>
+        <div class="explorer-body" id="explorerBody">
+          <% if (projects.length===0) { %>
+            <div class="explorer-empty">
+              <span class="explorer-empty-icon">📭</span>
+              <p>No projects yet</p>
+            </div>
+            <% } else { %>
+              <% for (const proj of projects) { %>
+                <div class="project-item <%= report.target.path === proj.path ? 'active' : '' %>" onclick="window.location='/scan/<%= proj.latestScan.id %>'" title="<%= proj.path %>">
+                  <div class="project-grade" style="background: <%= proj.color %>20; color: <%= proj.color %>; border-color: <%= proj.color %>">
+                    <%= proj.grade %>
+                  </div>
+                  <div class="project-info">
+                    <span class="project-name"><%= proj.packageName %></span>
+                    <span class="project-path"><%= proj.path %></span>
+                    <div class="project-meta">
+                      <span class="project-meta-tag">📋 <%= proj.scanCount %> scan<%= proj.scanCount > 1 ? 's' : '' %></span>
+                      <% if (proj.totalVulns> 0) { %>
+                        <span class="project-meta-tag vulns">🛡️ <%= proj.totalVulns %></span>
+                        <% } else { %>
+                          <span class="project-meta-tag clean">✅ Clean</span>
+                          <% } %>
+                    </div>
+                  </div>
+                  <div class="project-actions">
+                    <form method="POST" action="/scan" class="inline-form" onsubmit="event.stopPropagation(); showFixProgress('Re-scanning…')">
+                      <input type="hidden" name="targetPath" value="<%= proj.path %>" />
+                      <button type="submit" class="project-action-btn" title="Re-scan" onclick="event.stopPropagation()">↻</button>
+                    </form>
+                    <button class="project-action-btn" title="View Latest" onclick="event.stopPropagation(); window.location='/scan/<%= proj.latestScan.id %>'">👁️</button>
+                    <button class="project-action-btn project-action-danger" title="Delete Project" onclick="event.stopPropagation(); deleteProject('<%= proj.path.replace(/'/g, " \\'") %>', '<%=
+                        proj.packageName %>')">🗑️</button>
+                  </div>
+                </div>
+                <% } %>
+                  <% } %>
+        </div>
+        <% const currentProj=projects.find(p=> p.path === report.target.path); %>
+          <% if (currentProj && currentProj.scans.length> 0) { %>
+            <div class="project-scans-section">
+              <div class="project-scans-title">📜 Scan History — <%= report.target.packageName %>
+              </div>
+              <% for (const s of currentProj.scans.slice(0, 8)) { %>
+                <div class="project-scan-item <%= s.id === report.id ? 'current' : '' %>" onclick="window.location='/scan/<%= s.id %>'">
+                  <div class="project-scan-grade" style="background: <%= s.color %>20; color: <%= s.color %>; border-color: <%= s.color %>">
+                    <%= s.grade %>
+                  </div>
+                  <span class="project-scan-date"><%= new Date(s.timestamp).toLocaleString() %></span>
+                  <span class="project-scan-vulns" style="color: <%= s.totalVulns > 0 ? 'var(--critical)' : 'var(--success)' %>"><%= s.totalVulns > 0 ? s.totalVulns + ' ⚠' : '✓' %></span>
+                </div>
+                <% } %>
+            </div>
+            <% } %>
+      </aside>
+
+      <button class="explorer-toggle" id="explorerReopen" onclick="toggleExplorer()" title="Open Explorer">📂</button>
+
+      <!-- ============================================================ -->
+      <!-- Main Content                                                  -->
+      <!-- ============================================================ -->
+      <div class="app-main">
+        <div class="center-column">
+          <main class="container">
+
+            <!-- Fixed banner -->
+            <% if (fixed) { %>
+              <div class="alert alert-success alert-dismissible" id="fixedBanner">
+                <span class="alert-icon">🎉</span>
+                <span><strong>Fix applied successfully!</strong> This is a fresh scan after remediation — review the updated results below.</span>
+                <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+              </div>
+              <% } %>
+
+                <!-- ====== Breadcrumb ====== -->
+                <nav class="breadcrumb">
+                  <a href="/" class="breadcrumb-item">🏠 Dashboard</a>
+                  <span class="breadcrumb-sep">›</span>
+                  <span class="breadcrumb-item"><%= report.target.packageName %></span>
+                  <span class="breadcrumb-sep">›</span>
+                  <span class="breadcrumb-item dim"><%= new Date(report.timestamp).toLocaleDateString() %></span>
+                </nav>
+
+                <!-- ====== Score Hero ====== -->
+                <% if (report.score) { %>
+                  <section class="scan-hero">
+                    <div class="scan-hero-score">
+                      <div class="score-ring" style="--score-color: <%= report.score.color %>; --score-pct: <%= report.score.value %>">
+                        <svg viewBox="0 0 120 120" class="score-svg">
+                          <circle cx="60" cy="60" r="52" class="score-track" />
+                          <circle cx="60" cy="60" r="52" class="score-fill" style="stroke: <%= report.score.color %>" />
+                        </svg>
+                        <div class="score-inner">
+                          <span class="score-grade"><%= report.score.grade %></span>
+                          <span class="score-value"><%= report.score.value %>/100</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="scan-hero-info">
+                      <h1 class="scan-hero-title">
+                        <%= report.target.packageName %>@<%= report.target.packageVersion %>
+                      </h1>
+                      <p class="scan-hero-status" style="color: <%= report.score.color %>">
+                        <%= report.score.label %>
+                      </p>
+                      <p class="scan-hero-path dim">📁 <%= report.target.path %>
+                      </p>
+                      <div class="scan-hero-stats">
+                        <div class="stat-chip">
+                          <span class="stat-chip-value"><%= report.score.totalVulns %></span>
+                          <span class="stat-chip-label">Vulnerabilities</span>
+                        </div>
+                        <div class="stat-chip">
+                          <span class="stat-chip-value"><%= report.score.fixableCount %></span>
+                          <span class="stat-chip-label">Auto-fixable</span>
+                        </div>
+                        <div class="stat-chip">
+                          <span class="stat-chip-value"><%= report.outdated?.packages?.length || 0 %></span>
+                          <span class="stat-chip-label">Outdated</span>
+                        </div>
+                        <div class="stat-chip">
+                          <span class="stat-chip-value"><%= report.target.dependencies + report.target.devDependencies %></span>
+                          <span class="stat-chip-label">Total Deps</span>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                  <% } %>
+
+                    <!-- ====== Scan Toolbar (always visible near top) ====== -->
+                    <div class="scan-toolbar">
+                      <div class="scan-toolbar-left">
+                        <span class="scan-toolbar-id" title="Scan ID: <%= report.id %>">🕐 <%= new Date(report.timestamp).toLocaleString() %></span>
+                        <span class="scan-toolbar-sep">·</span>
+                        <span class="scan-toolbar-path dim" title="<%= report.target.path %>">📁 <%= report.target.path %></span>
+                      </div>
+                      <div class="scan-toolbar-right">
+                        <a href="/api/scans/<%= report.id %>" target="_blank" class="btn btn-sm btn-outline" title="Download raw JSON report">📥 JSON</a>
+                        <form method="POST" action="/scan" class="inline-form" onsubmit="showFixProgress('Re-scanning project…')">
+                          <input type="hidden" name="targetPath" value="<%= report.target.path %>" />
+                          <button type="submit" class="btn btn-sm btn-primary">↻ Re-scan</button>
+                        </form>
+                        <button class="btn btn-sm btn-outline" onclick="toggleRightPanel()" title="Toggle Details Panel">📊 Details</button>
+                      </div>
+                    </div>
+
+                    <!-- ====== Audit Error ====== -->
+                    <% if (report.audit.error) { %>
+                      <section class="card">
+                        <h2>⚠️ Audit Error</h2>
+                        <div class="alert alert-error">
+                          <span><%= report.audit.error %></span>
+                        </div>
+                        <% if (report.audit.errorCode==='ENOLOCK' ) { %>
+                          <div class="help-box">
+                            <h4>💡 How to fix this</h4>
+                            <p>This project is missing a <code>package-lock.json</code> file. Run this command in your terminal:</p>
+                            <div class="code-block">cd "<%= report.target.path %>" && npm install</div>
+                            <p class="dim">Then come back and scan again.</p>
+                          </div>
+                          <% } %>
+                      </section>
+                      <% } else { %>
+
+                        <!-- ====== Recommended Actions ====== -->
+                        <section class="card action-guide-card">
+                          <div class="card-header">
+                            <h2>🎯 What Should I Do?</h2>
+                            <span class="card-subtitle">Follow these steps to improve your project's security</span>
+                          </div>
+                          <div class="action-steps">
+                            <% if (report.audit.summary.total> 0) { %>
+                              <!-- Step 1: Fix vulnerabilities -->
+                              <div class="action-step action-step-urgent">
+                                <div class="step-number">1</div>
+                                <div class="step-content">
+                                  <div class="step-header">
+                                    <h4>Fix Vulnerabilities</h4>
+                                    <span class="step-status-badge urgent">Action Required</span>
+                                  </div>
+                                  <p><strong><%= report.audit.summary.total %></strong> vulnerabilit<%= report.audit.summary.total===1 ? 'y' : 'ies' %> found<% if (report.score.fixableCount> 0) { %> —
+                                        <strong><%= report.score.fixableCount %></strong> can be fixed automatically<% } %>.
+                                  </p>
+                                  <% if (report.audit.summary.critical> 0 || report.audit.summary.high > 0) { %>
+                                    <p class="step-warning">⚠️ Includes <strong class="text-critical"><%= report.audit.summary.critical %> critical</strong> and
+                                      <strong class="text-high"><%= report.audit.summary.high %> high</strong> severity issues.
+                                    </p>
+                                    <% } %>
+                                      <div class="step-actions">
+                                        <button type="button" class="btn btn-success btn-lg" onclick="runFix(false)">
+                                          🔧 Auto-Fix (Safe)
+                                          <span class="btn-desc">Non-breaking updates only</span>
+                                        </button>
+                                        <button type="button" class="btn btn-warning btn-lg" onclick="runFix(true)">
+                                          ⚡ Force Fix
+                                          <span class="btn-desc">May include breaking changes</span>
+                                        </button>
+                                        <button type="button" class="btn btn-agent btn-lg" onclick="openAgentModal()">
+                                          🤖 Run Agent
+                                          <span class="btn-desc">Autonomous scan → fix → verify loop</span>
+                                        </button>
+                                      </div>
+                                </div>
+                              </div>
+                              <% } else { %>
+                                <div class="action-step action-step-done">
+                                  <div class="step-number step-done">✓</div>
+                                  <div class="step-content">
+                                    <div class="step-header">
+                                      <h4>No Vulnerabilities</h4>
+                                      <span class="step-status-badge done">All Clear</span>
+                                    </div>
+                                    <p>Great news! This project has no known security vulnerabilities. 🎉</p>
+                                  </div>
+                                </div>
+                                <% } %>
+
+                                  <!-- Step 2: Update packages -->
+                                  <% if (report.outdated && report.outdated.packages && report.outdated.packages.length> 0) { %>
+                                    <div class="action-step action-step-warn">
+                                      <div class="step-number">
+                                        <%= report.audit.summary.total> 0 ? '2' : '1' %>
+                                      </div>
+                                      <div class="step-content">
+                                        <div class="step-header">
+                                          <h4>Update Outdated Packages</h4>
+                                          <span class="step-status-badge warn"><%= report.outdated.packages.length %> Outdated</span>
+                                        </div>
+                                        <p><strong><%= report.outdated.packages.length %></strong> package<%= report.outdated.packages.length===1 ? '' : 's' %> ha
+                                            <%= report.outdated.packages.length===1 ? 's' : 've' %> newer versions available. Keeping packages up to date
+                                              reduces future vulnerability risk.</p>
+                                        <div class="step-actions">
+                                          <a href="#outdated-section" class="btn btn-outline btn-sm">📦 View Outdated Packages ↓</a>
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <% } else if (report.outdated && report.outdated.success) { %>
+                                      <div class="action-step action-step-done">
+                                        <div class="step-number step-done">✓</div>
+                                        <div class="step-content">
+                                          <div class="step-header">
+                                            <h4>Packages Up to Date</h4>
+                                            <span class="step-status-badge done">Current</span>
+                                          </div>
+                                          <p>All dependencies are on their latest versions. 👍</p>
+                                        </div>
+                                      </div>
+                                      <% } %>
+
+                                        <!-- Step 3: Re-scan -->
+                                        <div class="action-step">
+                                          <div class="step-number">
+                                            <%= (report.audit.summary.total> 0 ? 2 : 1) + (report.outdated?.packages?.length > 0 ? 1 : 0) + 1 %>
+                                          </div>
+                                          <div class="step-content">
+                                            <div class="step-header">
+                                              <h4>Re-scan to Verify</h4>
+                                              <span class="step-status-badge info">Recommended</span>
+                                            </div>
+                                            <p>After making changes, run a new scan to confirm improvements and update your security score.</p>
+                                            <div class="step-actions">
+                                              <form method="POST" action="/scan" class="inline-form" onsubmit="showFixProgress('Re-scanning project…')">
+                                                <input type="hidden" name="targetPath" value="<%= report.target.path %>" />
+                                                <button type="submit" class="btn btn-primary btn-sm">↻ Re-scan Now</button>
+                                              </form>
+                                            </div>
+                                          </div>
+                                        </div>
+                          </div>
+                        </section>
+
+                        <!-- ====== Severity Breakdown ====== -->
+                        <section class="card">
+                          <div class="card-header">
+                            <h2>📊 Vulnerability Summary</h2>
+                            <span class="card-subtitle">Click any severity to jump to those issues below</span>
+                          </div>
+                          <div class="severity-cards">
+                            <div class="sev-card sev-critical <%= report.audit.summary.critical > 0 ? 'has-count' : '' %>" onclick="filterVulns('critical')"
+                              title="Critical — Actively exploitable, fix immediately">
+                              <span class="sev-count"><%= report.audit.summary.critical %></span>
+                              <span class="sev-label">Critical</span>
+                            </div>
+                            <div class="sev-card sev-high <%= report.audit.summary.high > 0 ? 'has-count' : '' %>" onclick="filterVulns('high')" title="High — Serious risk, fix soon">
+                              <span class="sev-count"><%= report.audit.summary.high %></span>
+                              <span class="sev-label">High</span>
+                            </div>
+                            <div class="sev-card sev-moderate <%= report.audit.summary.moderate > 0 ? 'has-count' : '' %>" onclick="filterVulns('moderate')" title="Moderate — Fix when possible">
+                              <span class="sev-count"><%= report.audit.summary.moderate %></span>
+                              <span class="sev-label">Moderate</span>
+                            </div>
+                            <div class="sev-card sev-low <%= report.audit.summary.low > 0 ? 'has-count' : '' %>" onclick="filterVulns('low')" title="Low — Minor risk">
+                              <span class="sev-count"><%= report.audit.summary.low %></span>
+                              <span class="sev-label">Low</span>
+                            </div>
+                            <div class="sev-card sev-info" title="Informational">
+                              <span class="sev-count"><%= report.audit.summary.info %></span>
+                              <span class="sev-label">Info</span>
+                            </div>
+                            <div class="sev-card sev-total" onclick="filterVulns('all')" title="Total vulnerabilities">
+                              <span class="sev-count"><%= report.audit.summary.total %></span>
+                              <span class="sev-label">Total</span>
+                            </div>
+                          </div>
+                        </section>
+
+                        <!-- ====== Vulnerability Details ====== -->
+                        <% if (report.audit.vulnerabilities && report.audit.vulnerabilities.length> 0) { %>
+                          <section class="card" id="vuln-section">
+                            <div class="card-header">
+                              <h2>🛡️ Vulnerability Details</h2>
+                              <span class="card-subtitle" id="vulnFilterLabel">Showing all <strong><%= report.audit.vulnerabilities.length %></strong> vulnerabilities — click a row to see details</span>
+                            </div>
+                            <div class="table-wrapper">
+                              <table class="data-table vuln-table">
+                                <thead>
+                                  <tr>
+                                    <th>#</th>
+                                    <th>Severity</th>
+                                    <th>Package</th>
+                                    <th>Title</th>
+                                    <th>CVSS</th>
+                                    <th>CWE</th>
+                                    <th>Fix Available?</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  <% report.audit.vulnerabilities.forEach((v, i)=> { %>
+                                    <tr class="vuln-row" data-severity="<%= v.severity %>" title="Click to expand details">
+                                      <td>
+                                        <%= i + 1 %>
+                                      </td>
+                                      <td><span class="badge badge-<%= v.severity %>"><%= v.severity.toUpperCase() %></span></td>
+                                      <td class="pkg-name">
+                                        <%= v.name %>
+                                      </td>
+                                      <td>
+                                        <%= v.title %>
+                                          <% if (v.url) { %>
+                                            <br><a href="<%= v.url %>" target="_blank" class="advisory-link" onclick="event.stopPropagation()">View Advisory ↗</a>
+                                            <% } %>
+                                      </td>
+                                      <td>
+                                        <% if (v.cvss && v.cvss.score) { %>
+                                          <span class="cvss-score" title="CVSS Score"><%= v.cvss.score %></span>
+                                          <% } else { %>
+                                            <span class="dim">—</span>
+                                            <% } %>
+                                      </td>
+                                      <td>
+                                        <% if (v.cwe && v.cwe.length> 0) { %>
+                                          <% v.cwe.forEach(c=> { %>
+                                            <span class="cwe-tag"><%= c %></span>
+                                            <% }) %>
+                                              <% } else { %>
+                                                <span class="dim">—</span>
+                                                <% } %>
+                                      </td>
+                                      <td>
+                                        <% if (v.fixAvailable && v.fixAvailable.available) { %>
+                                          <span class="fix-yes">✔ Yes</span>
+                                          <% if (v.fixAvailable.name) { %>
+                                            <br><span class="fix-detail">
+                                <%= v.fixAvailable.name %>@<%= v.fixAvailable.version %>
+                                <% if (v.fixAvailable.isSemVerMajor) { %><span class="badge badge-warning">breaking</span>
+                                            <% } %>
+                                              </span>
+                                              <% } %>
+                                                <% } else { %>
+                                                  <span class="fix-no">✘ No fix</span>
+                                                  <% } %>
+                                      </td>
+                                    </tr>
+                                    <tr class="vuln-detail-row" data-severity="<%= v.severity %>">
+                                      <td colspan="7">
+                                        <div class="vuln-detail">
+                                          <div class="detail-grid">
+                                            <div><strong>Affected range:</strong> <code><%= v.range %></code></div>
+                                            <% if (v.isDirect) { %>
+                                              <div><strong>Direct dependency:</strong> Yes — installed in your package.json</div>
+                                              <% } %>
+                                                <% if (v.effects && v.effects.length> 0) { %>
+                                                  <div><strong>Affects:</strong>
+                                                    <%= v.effects.join(', ') %></div>
+                              <% } %>
+                              <% if (v.viaPackages && v.viaPackages.length > 0) { %>
+                                <div><strong>Via:</strong> <%= v.viaPackages.join(' , ') %></div>
+                              <% } %>
+                            </div>
+                            <% if (v.fixAvailable && v.fixAvailable.available) { %>
+                              <div class="detail-fix-hint">
+                                💡 <strong>To fix:</strong> Run <code>npm audit fix</code> or use the Auto-Fix button above.
+                                <% if (v.fixAvailable.isSemVerMajor) { %>
+                                  This requires a <strong>major version</strong> bump — use Force Fix or update manually.
+                                <% } %>
+                              </div>
+                            <% } %>
+                          </div>
+                        </td>
+                      </tr>
+                    <% }) %>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          <% } else { %>
+            <section class="card">
+              <div class="empty-state">
+                <div class="empty-icon">🎉</div>
+                <h3>No Vulnerabilities Found!</h3>
+                <p>This project has no known security issues. Keep scanning periodically to stay safe.</p>
+              </div>
+            </section>
+          <% } %>
+        <% } %>
+
+        <!-- ====== Outdated Packages ====== -->
+        <% if (report.outdated && report.outdated.success && report.outdated.packages.length > 0) { %>
+          <section class="card" id="outdated-section">
+            <div class="card-header">
+              <h2>📦 Outdated Packages (<%= report.outdated.packages.length %>)</h2>
+              <span class="card-subtitle">Packages with newer versions available — <span class="text-high">orange</span> = major version gap</span>
+            </div>
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Package</th>
+                    <th>Current</th>
+                    <th>Wanted</th>
+                    <th>Latest</th>
+                    <th>Type</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% for (const pkg of report.outdated.packages) { %>
+                    <% const isMajor = pkg.latest.split(' .')[0] !==pkg.current.split('.')[0]; %>
+                                    <tr>
+                                      <td class="pkg-name">
+                                        <%= pkg.name %>
+                                      </td>
+                                      <td class="text-critical">
+                                        <%= pkg.current %>
+                                      </td>
+                                      <td class="text-moderate">
+                                        <%= pkg.wanted %>
+                                      </td>
+                                      <td class="<%= isMajor ? 'text-high' : 'text-low' %>">
+                                        <%= pkg.latest %>
+                                          <% if (isMajor) { %><span class="badge badge-warning">major</span>
+                                            <% } %>
+                                      </td>
+                                      <td class="dim">
+                                        <%= pkg.type %>
+                                      </td>
+                                    </tr>
+                                    <% } %>
+                                </tbody>
+                              </table>
+                            </div>
+                            <div class="help-box" style="margin-top:16px;">
+                              <h4>💡 How to update</h4>
+                              <p>To update all packages to their <strong>wanted</strong> (non-breaking) versions:</p>
+                              <div class="code-block">cd "<%= report.target.path %>" && npm update</div>
+                              <p class="dim" style="margin-top:6px;">For major version upgrades, update each package individually: <code>npm install package@latest</code></p>
+                            </div>
+                          </section>
+                          <% } else if (report.outdated && report.outdated.success) { %>
+                            <section class="card">
+                              <div class="empty-state">
+                                <div class="empty-icon">✅</div>
+                                <h3>All Packages Up to Date</h3>
+                                <p>Every dependency is on its latest version. Nice work!</p>
+                              </div>
+                            </section>
+                            <% } %>
+
+                              <!-- Project Details + bottom actions moved to scan-toolbar + right panel -->
+
+          </main>
+
+          <!-- ============================================================ -->
+          <!-- Bottom Output Panel (agent terminal — resizable vertically)   -->
+          <!-- ============================================================ -->
+          <div id="outputPanel" class="output-panel hidden">
+            <div class="output-panel-drag" id="outputPanelDrag" title="Drag to resize"></div>
+            <div class="output-panel-tabs">
+              <button class="op-tab active">
+                <span id="agentPanelIcon">🤖</span>
+                Output
+                <span class="agent-status-badge" id="agentStatusBadge"></span>
+              </button>
+              <div class="op-tab-spacer"></div>
+              <div class="output-panel-actions">
+                <span class="output-config-tags" id="agentPanelConfig"></span>
+                <button class="output-action-btn" id="agentPauseBtn" onclick="pauseAgent()" title="Pause" style="display:none;">⏸</button>
+                <button class="output-action-btn" id="agentResumeBtn" onclick="resumeAgent()" title="Resume" style="display:none;">▶</button>
+                <button class="output-action-btn output-action-danger" id="agentStopBtn" onclick="stopAgent()" title="Stop" style="display:none;">⏹</button>
+                <button class="output-action-btn" id="agentViewReportBtn" onclick="viewFinalReport()" title="View Report" style="display:none;">↗</button>
+                <button class="output-action-btn" onclick="toggleOutputPanel()" title="Minimize">⌄</button>
+                <button class="output-action-btn" onclick="closeOutputPanel()" title="Close">✕</button>
+              </div>
+            </div>
+            <!-- Live Workflow Stepper -->
+            <div class="wf-stepper" id="wfStepper">
+              <span class="wf-stepper-iter" id="wfIterLabel">Ready</span>
+              <div class="wf-stepper-step wf-idle" id="wfStep-scan">
+                <div class="wf-stepper-icon">🔍</div>
+                <div class="wf-stepper-info">
+                  <span class="wf-stepper-name">Scan</span>
+                  <span class="wf-stepper-detail" id="wfDetail-scan">Observe</span>
+                </div>
+              </div>
+              <span class="wf-stepper-arrow">→</span>
+              <div class="wf-stepper-step wf-idle" id="wfStep-think">
+                <div class="wf-stepper-icon">🧠</div>
+                <div class="wf-stepper-info">
+                  <span class="wf-stepper-name">Think</span>
+                  <span class="wf-stepper-detail" id="wfDetail-think">Analyze</span>
+                </div>
+              </div>
+              <span class="wf-stepper-arrow">→</span>
+              <div class="wf-stepper-step wf-idle" id="wfStep-act">
+                <div class="wf-stepper-icon">🔧</div>
+                <div class="wf-stepper-info">
+                  <span class="wf-stepper-name">Act</span>
+                  <span class="wf-stepper-detail" id="wfDetail-act">Fix</span>
+                </div>
+              </div>
+              <span class="wf-stepper-arrow">→</span>
+              <div class="wf-stepper-step wf-idle" id="wfStep-verify">
+                <div class="wf-stepper-icon">✅</div>
+                <div class="wf-stepper-info">
+                  <span class="wf-stepper-name">Evaluate</span>
+                  <span class="wf-stepper-detail" id="wfDetail-verify">Verify</span>
+                </div>
+              </div>
+              <span class="wf-stepper-arrow">→</span>
+              <div class="wf-stepper-step wf-idle" id="wfStep-learn">
+                <div class="wf-stepper-icon">💡</div>
+                <div class="wf-stepper-info">
+                  <span class="wf-stepper-name">Learn</span>
+                  <span class="wf-stepper-detail" id="wfDetail-learn">Memory</span>
+                </div>
+              </div>
+            </div>
+            <div class="output-panel-body" id="agentTimeline">
+              <!-- Timeline events will be inserted here -->
+            </div>
+            <div class="agent-panel-summary hidden" id="agentSummary"></div>
+          </div>
+
+        </div><!-- .center-column -->
+
+        <!-- ============================================================ -->
+        <!-- Right Panel — Details / Info sidebar                          -->
+        <!-- ============================================================ -->
+        <div id="rightPanel" class="right-panel hidden">
+          <div class="right-panel-drag" id="rightPanelDrag" title="Drag to resize"></div>
+          <div class="right-panel-tabs">
+            <button class="rp-tab active" data-tab="details" onclick="switchRightTab('details')">📋 Details</button>
+            <div class="rp-tab-spacer"></div>
+            <button class="output-action-btn" onclick="closeRightPanel()" title="Close">✕</button>
+          </div>
+
+          <div class="rp-tab-content active" id="rpTabDetails">
+            <div class="right-panel-body rp-details-body">
+              <div class="rp-detail-section">
+                <h4 class="rp-detail-title">📊 Score</h4>
+                <div class="rp-detail-score" style="color: <%= report.score.color %>">
+                  <span class="rp-score-grade"><%= report.score.grade %></span>
+                  <span class="rp-score-value"><%= report.score.value %>/100</span>
+                  <span class="rp-score-label"><%= report.score.label %></span>
+                </div>
+              </div>
+              <div class="rp-detail-section">
+                <h4 class="rp-detail-title">🛡️ Vulnerabilities</h4>
+                <div class="rp-detail-grid">
+                  <div class="rp-detail-stat"><span class="rp-stat-num text-critical"><%= report.audit.summary.critical %></span><span class="rp-stat-lbl">Critical</span></div>
+                  <div class="rp-detail-stat"><span class="rp-stat-num text-high"><%= report.audit.summary.high %></span><span class="rp-stat-lbl">High</span></div>
+                  <div class="rp-detail-stat"><span class="rp-stat-num text-moderate"><%= report.audit.summary.moderate %></span><span class="rp-stat-lbl">Moderate</span></div>
+                  <div class="rp-detail-stat"><span class="rp-stat-num text-low"><%= report.audit.summary.low %></span><span class="rp-stat-lbl">Low</span></div>
+                </div>
+              </div>
+              <div class="rp-detail-section">
+                <h4 class="rp-detail-title">📦 Project</h4>
+                <div class="rp-meta-list">
+                  <div class="rp-meta"><span class="rp-meta-k">Package</span><span class="rp-meta-v"><%= report.target.packageName %>@<%= report.target.packageVersion %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Path</span><span class="rp-meta-v rp-meta-path" title="<%= report.target.path %>"><%= report.target.path %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Dependencies</span><span class="rp-meta-v"><%= report.target.dependencies %> prod · <%= report.target.devDependencies %> dev</span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Fixable</span><span class="rp-meta-v"><%= report.score.fixableCount %> of <%= report.score.totalVulns %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Outdated</span><span class="rp-meta-v"><%= report.outdated?.packages?.length || 0 %> packages</span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">package.json</span><span class="rp-meta-v"><%= report.target.hasPackageJson ? '✔ Found' : '✘ Missing' %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Lockfile</span><span class="rp-meta-v"><%= report.target.hasLockfile ? '✔ Yes' : '⚠ Missing' %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Scanned</span><span class="rp-meta-v"><%= new Date(report.timestamp).toLocaleString() %></span></div>
+                  <div class="rp-meta"><span class="rp-meta-k">Scan ID</span><span class="rp-meta-v rp-meta-path" title="<%= report.id %>"><%= report.id %></span></div>
+                </div>
+                <div class="rp-actions" style="margin-top:8px;">
+                  <a href="/api/scans/<%= report.id %>" target="_blank" class="btn btn-sm btn-outline">📥 JSON</a>
+                  <a href="/" class="btn btn-sm btn-outline">← Dashboard</a>
+                </div>
+              </div>
+              <div class="rp-detail-section">
+                <h4 class="rp-detail-title">⚡ Quick Actions</h4>
+                <div class="rp-actions">
+                  <button type="button" class="btn btn-sm btn-success" onclick="runFix(false)">🔧 Auto-Fix</button>
+                  <button type="button" class="btn btn-sm btn-warning" onclick="runFix(true)">⚡ Force Fix</button>
+                  <button type="button" class="btn btn-sm btn-agent" onclick="openAgentModal()">🤖 Agent</button>
+                  <form method="POST" action="/scan" class="inline-form" onsubmit="showFixProgress('Re-scanning…')">
+                    <input type="hidden" name="targetPath" value="<%= report.target.path %>" />
+                    <button type="submit" class="btn btn-sm btn-primary">↻ Rescan</button>
+                  </form>
+                </div>
+              </div>
+              <div class="rp-detail-section">
+                <h4 class="rp-detail-title">🗑️ Cleanup</h4>
+                <div class="rp-actions">
+                  <button type="button" class="btn btn-sm btn-outline btn-outline-danger" onclick="deleteScan('<%= report.id %>')">Delete This Scan</button>
+                  <button type="button" class="btn btn-sm btn-outline btn-outline-danger" onclick="deleteProject('<%= report.target.path.replace(/'/g, " \\'") %>', '<%= report.target.packageName %>
+                      ')">Delete All Scans</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- .app-main -->
+    </div><!-- .app-shell -->
+
+    <!-- ================================================================ -->
+    <!-- Agent Config Modal                                                -->
+    <!-- ================================================================ -->
+    <div id="agentModal" class="modal-backdrop hidden">
+      <div class="modal agent-modal">
+        <div class="modal-header">
+          <h3>🤖 Configure Agent Run</h3>
+          <button class="modal-close" onclick="closeAgentModal()">×</button>
+        </div>
+        <div class="modal-body">
+          <p class="agent-modal-desc">The agent will autonomously scan, analyze, fix, and verify your project in a loop until the target is reached or no more improvements can be made.</p>
+
+          <div class="agent-config-grid">
+            <div class="agent-config-item">
+              <label for="agentTargetGrade">🎯 Target Grade</label>
+              <select id="agentTargetGrade" class="agent-select">
+                <option value="A">A — Excellent (90+)</option>
+                <option value="B" selected>B — Good (75+)</option>
+                <option value="C">C — Fair (60+)</option>
+                <option value="D">D — Poor (40+)</option>
+              </select>
+              <span class="agent-config-help">Agent stops when this score is reached</span>
+            </div>
+
+            <div class="agent-config-item">
+              <label for="agentMaxIter">🔄 Max Iterations</label>
+              <select id="agentMaxIter" class="agent-select">
+                <option value="1">1 (single pass)</option>
+                <option value="2">2</option>
+                <option value="3" selected>3 (recommended)</option>
+                <option value="5">5</option>
+              </select>
+              <span class="agent-config-help">Safety limit — prevents infinite loops</span>
+            </div>
+
+            <div class="agent-config-item">
+              <label class="agent-toggle-label">
+                    <input type="checkbox" id="agentAllowForce" checked />
+                    <span class="agent-toggle-text">⚡ Allow Force Fix</span>
+                  </label>
+              <span class="agent-config-help">Permit major version bumps if safe fix isn't enough</span>
+            </div>
+
+            <div class="agent-config-item">
+              <label class="agent-toggle-label">
+                    <input type="checkbox" id="agentGitSafety" checked />
+                    <span class="agent-toggle-text">🛡️ Git Safety</span>
+                  </label>
+              <span class="agent-config-help">Create git tag/stash before modifying anything</span>
+            </div>
+          </div>
+
+          <div class="agent-preview">
+            <div class="agent-preview-title">Agent will:</div>
+            <div class="agent-preview-flow">
+              <span class="agent-flow-step">🔍 Scan</span>
+              <span class="agent-flow-arrow">→</span>
+              <span class="agent-flow-step">🧠 Analyze</span>
+              <span class="agent-flow-arrow">→</span>
+              <span class="agent-flow-step">🔧 Fix</span>
+              <span class="agent-flow-arrow">→</span>
+              <span class="agent-flow-step">✅ Verify</span>
+              <span class="agent-flow-arrow">→</span>
+              <span class="agent-flow-step">🔁 Repeat</span>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" onclick="closeAgentModal()">Cancel</button>
+          <button class="btn btn-agent" onclick="startAgent()">🤖 Start Agent</button>
+        </div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <p>repo-fixer-agent v2.0 · Repository Security Scanner & Fixer</p>
+    </footer>
+
+    <script>
+    /* Explorer sidebar */
+    function toggleExplorer() {
+      const sidebar = document.getElementById('explorerSidebar');
+      const reopen = document.getElementById('explorerReopen');
+      sidebar.classList.toggle('collapsed');
+      const isCollapsed = sidebar.classList.contains('collapsed');
+      reopen.style.display = isCollapsed ? 'block' : 'none';
+      localStorage.setItem('explorerCollapsed', isCollapsed ? '1' : '0');
+    }
+    (function() {
+      const collapsed = localStorage.getItem('explorerCollapsed') === '1';
+      if (collapsed) {
+        document.getElementById('explorerSidebar').classList.add('collapsed');
+        document.getElementById('explorerReopen').style.display = 'block';
+      }
+    })();
+
+    /* Theme toggle */
+    function getTheme() { return localStorage.getItem('theme') || 'dark'; }
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      document.getElementById('themeIcon').textContent = theme === 'dark' ? '🌙' : '☀️';
+      document.getElementById('themeLabel').textContent = theme === 'dark' ? 'Dark' : 'Light';
+    }
+    function toggleTheme() { applyTheme(getTheme() === 'dark' ? 'light' : 'dark'); }
+    applyTheme(getTheme());
+
+    /* ============================================================== */
+    /*  Fix with progress feedback                                     */
+    /* ============================================================== */
+    function runFix(force) {
+      if (force) {
+        if (!confirm('⚡ Force fix may include breaking changes (major version bumps).\n\nMake sure you have a backup or git commit.\n\nContinue?')) {
+          return;
+        }
+      }
+
+      // Show overlay
+      var overlay = document.getElementById('loadingOverlay');
+      var title = document.getElementById('loadingTitle');
+      var sub = document.getElementById('loadingSub');
+      var bar = document.getElementById('fixProgressBar');
+      var stepRun = document.getElementById('fix-step-run');
+      var stepRunText = document.getElementById('fix-step-run-text');
+      var stepScan = document.getElementById('fix-step-scan');
+      var stepReport = document.getElementById('fix-step-report');
+      var elapsed = document.getElementById('loadingElapsed');
+      var tip = document.getElementById('loadingTip');
+
+      title.textContent = force ? '⚡ Running Force Fix…' : '🔧 Running Auto-Fix (Safe)…';
+      sub.textContent = force ? 'This may take up to 30 seconds' : 'Applying non-breaking security patches…';
+      stepRunText.textContent = force ? 'Running npm audit fix --force…' : 'Running npm audit fix…';
+      bar.style.width = '0%';
+      bar.classList.remove('indeterminate');
+
+      // Reset steps
+      [stepRun, stepScan, stepReport].forEach(function(s) {
+        s.className = 'progress-step';
+        s.querySelector('.progress-step-icon').textContent = '⏳';
+      });
+
+      overlay.classList.remove('hidden');
+
+      // Elapsed time counter
+      var fixStart = Date.now();
+      var fixTimer = setInterval(function() {
+        var secs = ((Date.now() - fixStart) / 1000).toFixed(0);
+        elapsed.textContent = secs + 's elapsed';
+      }, 1000);
+      elapsed.textContent = '0s elapsed';
+
+      // Helpful tips that rotate
+      var tips = [
+        '💡 Safe fix applies only semver-compatible patches',
+        '💡 Force fix may bump major versions to resolve deep vulnerabilities',
+        '💡 Run the Agent for fully autonomous multi-pass remediation',
+        '💡 Git safety creates a restore point before making changes',
+        '💡 Vulnerabilities from transitive dependencies often need force fix'
+      ];
+      var tipIdx = 0;
+      tip.textContent = tips[0];
+      tip.style.display = '';
+      var tipTimer = setInterval(function() {
+        tipIdx = (tipIdx + 1) % tips.length;
+        tip.textContent = tips[tipIdx];
+      }, 4000);
+
+      // Animate progress steps
+      setTimeout(function() {
+        stepRun.className = 'progress-step active';
+        stepRun.querySelector('.progress-step-icon').innerHTML = '<div class="step-spinner"></div>';
+        bar.style.width = '15%';
+      }, 300);
+
+      setTimeout(function() { bar.style.width = '30%'; }, 2000);
+      setTimeout(function() { bar.style.width = '45%'; }, 4000);
+
+      // POST to /api/fix (JSON API)
+      var body = JSON.stringify({
+        targetPath: '<%= report.target.path %>',
+        force: force
+      });
+
+      fetch('/api/fix', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: body
+      })
+      .then(function(res) {
+        // Fix done, now show scan step
+        stepRun.className = 'progress-step done';
+        stepRun.querySelector('.progress-step-icon').textContent = '✅';
+        stepScan.className = 'progress-step active';
+        stepScan.querySelector('.progress-step-icon').innerHTML = '<div class="step-spinner"></div>';
+        bar.style.width = '70%';
+
+        return res.json();
+      })
+      .then(function(data) {
+        // Scan done, show report step
+        stepScan.className = 'progress-step done';
+        stepScan.querySelector('.progress-step-icon').textContent = '✅';
+        stepReport.className = 'progress-step active';
+        stepReport.querySelector('.progress-step-icon').innerHTML = '<div class="step-spinner"></div>';
+        bar.style.width = '90%';
+
+        if (data.error) {
+          throw new Error(data.error);
+        }
+
+        // Success — redirect to new scan
+        setTimeout(function() {
+          stepReport.className = 'progress-step done';
+          stepReport.querySelector('.progress-step-icon').textContent = '✅';
+          bar.style.width = '100%';
+          title.textContent = '✅ Fix Complete!';
+          sub.textContent = 'Redirecting to updated results…';
+          clearInterval(fixTimer);
+          clearInterval(tipTimer);
+          tip.style.display = 'none';
+
+          setTimeout(function() {
+            var newId = data.report && data.report.id;
+            if (newId) {
+              window.location.href = '/scan/' + newId + '?fixed=true';
+            } else {
+              window.location.reload();
+            }
+          }, 800);
+        }, 500);
+      })
+      .catch(function(err) {
+        clearInterval(fixTimer);
+        clearInterval(tipTimer);
+        tip.style.display = 'none';
+        // Error — show message
+        title.textContent = '❌ Fix Failed';
+        sub.textContent = err.message || 'Something went wrong. Check the terminal for details.';
+        bar.style.width = '100%';
+        bar.style.background = 'var(--critical)';
+        [stepRun, stepScan, stepReport].forEach(function(s) {
+          if (s.classList.contains('active')) {
+            s.className = 'progress-step';
+            s.querySelector('.progress-step-icon').textContent = '❌';
+          }
+        });
+
+        // Add close button
+        setTimeout(function() {
+          sub.innerHTML = (err.message || 'Something went wrong') + '<br><br><button onclick="document.getElementById(\'loadingOverlay\').classList.add(\'hidden\')" class="btn btn-outline btn-sm" style="margin-top:8px;">Close</button>';
+        }, 300);
+      });
+    }
+
+    /* Loading overlay for scan/re-scan forms */
+    function showFixProgress(title) {
+      var overlay = document.getElementById('loadingOverlay');
+      document.getElementById('loadingTitle').textContent = title || 'Working…';
+      document.getElementById('loadingSub').textContent = 'This may take a moment';
+      document.getElementById('fixProgressBar').classList.add('indeterminate');
+      document.getElementById('fixSteps').style.display = 'none';
+      overlay.classList.remove('hidden');
+    }
+
+    /* ============================================================== */
+    /*  Agent Mode — Autonomous Loop UI                                */
+    /* ============================================================== */
+    var agentRunId = null;
+    var agentEventSource = null;
+    var _agentCurrentStep = null;
+    var _agentIteration = 0;
+    var _agentMaxIter = 5;
+    var _agentTargetGrade = 'B';
+    var _agentTargetScore = 75;
+    var _agentAllowForce = false;
+    var _agentMode = 'rules';
+
+    /* ---- Workflow Stepper Control ---- */
+    function setStepperStep(stepName, state, detail) {
+      var steps = ['scan', 'think', 'act', 'verify', 'learn'];
+      steps.forEach(function(s) {
+        var el = document.getElementById('wfStep-' + s);
+        if (!el) return;
+        if (s === stepName) {
+          el.className = 'wf-stepper-step wf-' + state;
+          if (detail) {
+            var detEl = document.getElementById('wfDetail-' + s);
+            if (detEl) detEl.textContent = detail;
+          }
+        }
+      });
+      _agentCurrentStep = stepName;
+      // Update global banner step
+      var gabStep = document.getElementById('gabStep');
+      if (gabStep && state === 'active') {
+        var labels = { scan: '🔍 Scanning', think: '🧠 Analyzing', act: '🔧 Fixing', verify: '✅ Verifying', learn: '💡 Learning' };
+        gabStep.textContent = labels[stepName] || stepName;
+      }
+      // Persist stepper state
+      _persistAgentState();
+    }
+
+    function resetStepper() {
+      var steps = ['scan', 'think', 'act', 'verify', 'learn'];
+      steps.forEach(function(s) {
+        var el = document.getElementById('wfStep-' + s);
+        if (el) el.className = 'wf-stepper-step wf-idle';
+      });
+      document.getElementById('wfIterLabel').textContent = 'Ready';
+      _agentCurrentStep = null;
+      _agentIteration = 0;
+    }
+
+    function updateIterLabel(num) {
+      _agentIteration = num;
+      document.getElementById('wfIterLabel').textContent = 'Iteration ' + num + '/' + _agentMaxIter;
+    }
+
+    /* Mark previous steps done up to current step */
+    function markPreviousStepsDone(currentStep) {
+      var steps = ['scan', 'think', 'act', 'verify', 'learn'];
+      var idx = steps.indexOf(currentStep);
+      for (var i = 0; i < idx; i++) {
+        var el = document.getElementById('wfStep-' + steps[i]);
+        if (el && !el.classList.contains('wf-done') && !el.classList.contains('wf-error')) {
+          el.className = 'wf-stepper-step wf-done';
+        }
+      }
+    }
+
+    /* ---- Global Agent Banner Control ---- */
+    function showGlobalBanner(status, extraClass) {
+      var banner = document.getElementById('globalAgentBanner');
+      banner.className = 'global-agent-banner visible' + (extraClass ? ' ' + extraClass : '');
+      var statusEl = document.getElementById('gabStatus');
+      statusEl.textContent = status;
+    }
+
+    function hideGlobalBanner() {
+      document.getElementById('globalAgentBanner').className = 'global-agent-banner';
+    }
+
+    /* ---- Persistence: Save/Restore agent output across navigation ---- */
+    function _persistAgentState() {
+      if (!agentRunId) return;
+      try {
+        var tl = document.getElementById('agentTimeline');
+        var state = {
+          runId: agentRunId,
+          badge: document.getElementById('agentStatusBadge').textContent,
+          badgeClass: document.getElementById('agentStatusBadge').className,
+          config: document.getElementById('agentPanelConfig').innerHTML,
+          timeline: tl ? tl.innerHTML : '',
+          summary: document.getElementById('agentSummary').innerHTML,
+          summaryVisible: !document.getElementById('agentSummary').classList.contains('hidden'),
+          panelOpen: !document.getElementById('outputPanel').classList.contains('hidden'),
+          iteration: _agentIteration,
+          currentStep: _agentCurrentStep,
+          timestamp: Date.now()
+        };
+        sessionStorage.setItem('agentPanelState', JSON.stringify(state));
+      } catch(e) { /* quota exceeded etc */ }
+    }
+
+    function _restoreAgentState() {
+      try {
+        var raw = sessionStorage.getItem('agentPanelState');
+        if (!raw) return false;
+        var state = JSON.parse(raw);
+        // Only restore if saved within last 10 minutes
+        if (Date.now() - state.timestamp > 600000) {
+          sessionStorage.removeItem('agentPanelState');
+          return false;
+        }
+        // Restore UI state
+        agentRunId = state.runId;
+        document.getElementById('agentStatusBadge').textContent = state.badge;
+        document.getElementById('agentStatusBadge').className = state.badgeClass;
+        document.getElementById('agentPanelConfig').innerHTML = state.config;
+        document.getElementById('agentTimeline').innerHTML = state.timeline;
+        if (state.summaryVisible) {
+          document.getElementById('agentSummary').innerHTML = state.summary;
+          document.getElementById('agentSummary').classList.remove('hidden');
+        }
+        if (state.panelOpen) {
+          openOutputPanel();
+        }
+        if (state.iteration > 0) {
+          updateIterLabel(state.iteration);
+        }
+        // Restore stepper states from timeline content
+        if (state.currentStep) {
+          markPreviousStepsDone(state.currentStep);
+          var stepEl = document.getElementById('wfStep-' + state.currentStep);
+          if (stepEl) stepEl.className = 'wf-stepper-step wf-active';
+        }
+        return true;
+      } catch(e) { return false; }
+    }
+
+    /* ---- Try to reconnect to an active agent run ---- */
+    function _tryReconnectAgent() {
+      var restored = _restoreAgentState();
+      if (restored && agentRunId) {
+        // Check if agent is still running, then reconnect SSE
+        fetch('/api/agent/state/' + agentRunId)
+          .then(function(r) { return r.json(); })
+          .then(function(st) {
+            if (st.status === 'running' || st.status === 'paused') {
+              // Agent still active — reconnect SSE
+              showGlobalBanner(st.status === 'paused' ? 'paused' : 'running', st.status === 'paused' ? 'gab-paused' : '');
+              document.getElementById('agentPauseBtn').style.display = st.status === 'paused' ? 'none' : '';
+              document.getElementById('agentResumeBtn').style.display = st.status === 'paused' ? '' : 'none';
+              document.getElementById('agentStopBtn').style.display = '';
+              connectAgentSSE(agentRunId);
+            } else {
+              // Agent finished — show final state but don't reconnect
+              if (st.status === 'completed' || st.status === 'stopped' || st.status === 'failed') {
+                finishAgentUI();
+                hideGlobalBanner();
+              }
+            }
+          })
+          .catch(function() {
+            // Run not found, clear persisted state
+            sessionStorage.removeItem('agentPanelState');
+          });
+      } else {
+        // No persisted state — check if there's any active run globally
+        _pollGlobalAgentStatus();
+      }
+    }
+
+    /* Poll for active agent runs (for global banner on any page) */
+    function _pollGlobalAgentStatus() {
+      fetch('/api/agent/runs')
+        .then(function(r) { return r.json(); })
+        .then(function(runs) {
+          var active = runs.find(function(r) { return r.status === 'running' || r.status === 'paused'; });
+          if (active) {
+            showGlobalBanner(active.status === 'paused' ? 'paused' : 'running', active.status === 'paused' ? 'gab-paused' : '');
+            var gabStep = document.getElementById('gabStep');
+            if (gabStep) gabStep.textContent = '— ' + (active.targetPath || '').split('/').pop();
+          }
+        })
+        .catch(function() { /* ignore */ });
+    }
+
+    // Restore state on page load
+    _tryReconnectAgent();
+
+    function openAgentModal() {
+      document.getElementById('agentModal').classList.remove('hidden');
+    }
+    function closeAgentModal() {
+      document.getElementById('agentModal').classList.add('hidden');
+    }
+    // Close on backdrop click
+    document.getElementById('agentModal').addEventListener('click', function(e) {
+      if (e.target === document.getElementById('agentModal')) closeAgentModal();
+    });
+
+    function startAgent() {
+      closeAgentModal();
+
+      var cfg = {
+        targetPath: '<%= report.target.path %>',
+        targetGrade: document.getElementById('agentTargetGrade').value,
+        allowForce: document.getElementById('agentAllowForce').checked,
+        maxIterations: parseInt(document.getElementById('agentMaxIter').value, 10),
+        gitSafety: document.getElementById('agentGitSafety').checked,
+      };
+
+      // Show bottom output panel
+      openOutputPanel();
+      resetStepper();
+      showGlobalBanner('running');
+
+      document.getElementById('agentStatusBadge').textContent = 'Starting…';
+      document.getElementById('agentStatusBadge').className = 'agent-status-badge status-running';
+      document.getElementById('agentPanelIcon').textContent = '🤖';
+      document.getElementById('agentTimeline').innerHTML = '';
+      document.getElementById('agentSummary').classList.add('hidden');
+      document.getElementById('agentPauseBtn').style.display = '';
+      document.getElementById('agentResumeBtn').style.display = 'none';
+      document.getElementById('agentStopBtn').style.display = '';
+      document.getElementById('agentViewReportBtn').style.display = 'none';
+
+      // Show config tags in panel header
+      document.getElementById('agentPanelConfig').innerHTML =
+        '<span>🎯 <strong>' + cfg.targetGrade + '</strong></span>' +
+        '<span>🔄 <strong>' + cfg.maxIterations + '</strong></span>' +
+        '<span>⚡ <strong>' + (cfg.allowForce ? 'Force' : 'Safe') + '</strong></span>';
+
+      // Start the agent via API
+      fetch('/api/agent/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(cfg),
+      })
+      .then(function(res) { return res.json(); })
+      .then(function(data) {
+        if (data.error) {
+          addTimelineEvent('error', '❌ ' + data.error);
+          finishAgentUI();
+          hideGlobalBanner();
+          return;
+        }
+        agentRunId = data.runId;
+        document.getElementById('agentStatusBadge').textContent = 'Running';
+        _persistAgentState();
+
+        // Connect SSE stream
+        connectAgentSSE(agentRunId);
+      })
+      .catch(function(err) {
+        addTimelineEvent('error', '❌ Failed to start agent: ' + err.message);
+        finishAgentUI();
+        hideGlobalBanner();
+      });
+    }
+
+    function connectAgentSSE(runId) {
+      if (agentEventSource) agentEventSource.close();
+      agentEventSource = new EventSource('/api/agent/stream/' + runId);
+
+      agentEventSource.onmessage = function(e) {
+        try {
+          var data = JSON.parse(e.data);
+          handleAgentEvent(data);
+        } catch (err) { /* ignore parse errors */ }
+      };
+
+      agentEventSource.onerror = function() {
+        // Connection closed — agent may have finished
+        if (agentEventSource) agentEventSource.close();
+        agentEventSource = null;
+        // Poll the agent status to update UI correctly
+        setTimeout(function() { checkAgentFinalStatus(runId); }, 500);
+      };
+    }
+
+    function handleAgentEvent(ev) {
+      var badge = document.getElementById('agentStatusBadge');
+
+      switch (ev.event) {
+        case 'state:snapshot':
+          // Replay iterations from a reconnection or initial state
+          if (ev.iterations && ev.iterations.length > 0) {
+            ev.iterations.forEach(function(it) {
+              updateIterLabel(it.number);
+              // Replay each step within the iteration for full detail
+              it.steps && it.steps.forEach(function(step) {
+                switch (step.step) {
+                  case 'observe':
+                    if (step.status === 'done') {
+                      setStepperStep('scan', 'done', 'Score: ' + step.score);
+                      addTimelineEvent('scan', '🔍 <strong>Iteration ' + it.number + '</strong> — Score: <strong>' + step.score + '/100</strong> (' + step.grade + '), ' + step.vulns + ' vuln' + (step.vulns !== 1 ? 's' : '') + ', ' + step.fixable + ' fixable');
+                    } else if (step.status === 'error') {
+                      setStepperStep('scan', 'error', 'Error');
+                      addTimelineEvent('scan', '🔍 <strong>Iteration ' + it.number + '</strong> — Scan error: ' + step.error);
+                    }
+                    break;
+                  case 'think':
+                    if (step.status === 'done') {
+                      var label = (step.action || '').replace(/_/g, ' ');
+                      setStepperStep('think', 'done', label);
+                    }
+                    break;
+                  case 'analyze':
+                    if (step.status === 'done') {
+                      var dIcon = step.decision === 'skip' || step.decision === 'target_reached' ? '⏭️' : step.decision === 'force_fix' ? '⚡' : '🔧';
+                      var dLabel = (step.decision || '').replace(/_/g, ' ');
+                      setStepperStep('think', 'done', dLabel);
+                      addTimelineEvent('analyze', '🧠 Decision: <strong>' + dIcon + ' ' + dLabel + '</strong>' + (step.reason ? ' — ' + step.reason : ''));
+                    }
+                    break;
+                  case 'act':
+                    if (step.status === 'done') {
+                      setStepperStep('act', 'done', 'Exit: ' + step.exitCode);
+                      addTimelineEvent('fix', (step.force ? '⚡' : '🔧') + ' Fix completed (exit code: ' + step.exitCode + ')');
+                    } else if (step.status === 'error') {
+                      setStepperStep('act', 'error', 'Error');
+                      addTimelineEvent('fix', '🔧 Fix error: ' + step.error);
+                    }
+                    break;
+                  case 'evaluate':
+                    if (step.status === 'done') {
+                      var vDelta = (it.afterScore || 0) - (it.beforeScore || 0);
+                      var vDeltaStr = vDelta > 0 ? '<span class="text-success">+' + vDelta + '</span>' : vDelta < 0 ? '<span class="text-critical">' + vDelta + '</span>' : '<span class="dim">±0</span>';
+                      var vvDelta = (it.beforeVulns || 0) - (it.afterVulns || 0);
+                      setStepperStep('verify', 'done', step.score + '/100');
+                      addTimelineEvent('verify', '✅ Verified — Score: <strong>' + step.score + '/100</strong> (' + vDeltaStr + '), ' + step.vulns + ' vulns' + (vvDelta > 0 ? ' <span class="text-success">(-' + vvDelta + ' fixed)</span>' : ''));
+                    }
+                    break;
+                }
+              });
+              // Mark learn step done for completed iterations
+              if (it.result) {
+                setStepperStep('learn', 'done', 'Saved');
+              }
+              // Show iteration result summary
+              if (it.result === 'target_reached') {
+                addTimelineEvent('success', '🎉 <strong>Target reached!</strong> Score: ' + it.afterScore + '/100');
+              } else if (it.result === 'no_fixable') {
+                addTimelineEvent('warn', '⏭️ Nothing fixable — ' + it.beforeVulns + ' vulns require manual intervention');
+              } else if (it.result === 'no_improvement') {
+                addTimelineEvent('warn', '⚠️ No improvement — score stayed at ' + it.afterScore + '/100');
+              }
+            });
+          }
+
+          // *** Check if agent already finished (fast runs complete before SSE connects) ***
+          if (ev.status === 'completed' || ev.status === 'stopped' || ev.status === 'failed') {
+            var lastIter = ev.iterations && ev.iterations[ev.iterations.length - 1];
+            var lastResult = lastIter ? lastIter.result : null;
+
+            if (lastResult === 'target_reached') {
+              badge.textContent = 'Target Reached';
+              badge.className = 'agent-status-badge status-success';
+            } else if (ev.status === 'stopped') {
+              badge.textContent = 'Stopped';
+              badge.className = 'agent-status-badge status-stopped';
+            } else if (ev.status === 'failed') {
+              badge.textContent = 'Error';
+              badge.className = 'agent-status-badge status-error';
+            } else {
+              badge.textContent = 'Finished';
+              badge.className = 'agent-status-badge status-warn';
+            }
+            finishAgentUI();
+            hideGlobalBanner();
+
+            // Show link to updated report instead of auto-navigating
+            var reportId = lastIter && lastIter.report && lastIter.report.id;
+            if (reportId) {
+              showViewReportButton(reportId);
+            }
+          }
+          break;
+
+        case 'run:start':
+          _agentMaxIter = ev.maxIterations || 5;
+          _agentTargetGrade = ev.targetGrade || 'B';
+          _agentTargetScore = ev.targetScore || 75;
+          _agentAllowForce = ev.allowForce || false;
+          _agentMode = ev.mode || 'rules';
+          addTimelineEvent('start', '🚀 <strong>Agent started</strong>' +
+            '<br>🎯 Target: <strong>' + ev.targetGrade + '</strong> (≥ ' + ev.targetScore + '/100)' +
+            ' · 🔄 Max iterations: <strong>' + _agentMaxIter + '</strong>' +
+            ' · ⚡ Force: <strong>' + (_agentAllowForce ? 'Yes' : 'No') + '</strong>' +
+            ' · 🧠 Mode: <strong>' + _agentMode + '</strong>');
+          showGlobalBanner('running');
+          setStepperStep('scan', 'active', 'Starting…');
+          break;
+
+        case 'git:safety:start':
+          addTimelineEvent('git', '🛡️ Setting up git safety checkpoint…');
+          break;
+        case 'git:safety:stashed':
+          addTimelineEvent('git', '📦 ' + ev.message);
+          break;
+        case 'git:safety:clean':
+          addTimelineEvent('git', '✅ ' + ev.message);
+          break;
+        case 'git:safety:done':
+          addTimelineEvent('git', '🏷️ Created restore point: <code>' + ev.tag + '</code>');
+          break;
+        case 'git:safety:skip':
+          addTimelineEvent('git', '⚠️ ' + ev.reason);
+          break;
+
+        case 'iter:start':
+          updateIterLabel(ev.iteration);
+          resetStepper();
+          updateIterLabel(ev.iteration);
+          setStepperStep('scan', 'active', 'Scanning…');
+          break;
+
+        case 'iter:scan:start':
+          updateIterLabel(ev.iteration);
+          setStepperStep('scan', 'active', 'Scanning…');
+          addTimelineEvent('scan', '<hr style="border-color:var(--border);margin:4px 0"><strong>━━ Iteration ' + ev.iteration + '/' + _agentMaxIter + ' ━━</strong>');
+          addTimelineEvent('scan', '🔍 Scanning project…', 'active');
+          break;
+        case 'iter:scan:done':
+          setStepperStep('scan', 'done', ev.score + '/100 ' + ev.grade);
+          updateLastTimeline('🔍 Scan complete — Score: <strong>' + ev.score + '/100</strong> (Grade ' + ev.grade + ') · ' + ev.vulns + ' vuln' + (ev.vulns !== 1 ? 's' : '') + ' found, <strong>' + ev.fixable + ' fixable</strong>', 'done');
+          break;
+        case 'iter:scan:error':
+          setStepperStep('scan', 'error', 'Error');
+          updateLastTimeline('🔍 Scan error: ' + ev.error, 'error');
+          break;
+
+        case 'iter:think:start':
+        case 'iter:analyze:start':
+          markPreviousStepsDone('think');
+          setStepperStep('think', 'active', 'Analyzing…');
+          addTimelineEvent('analyze', '🧠 Analyzing vulnerabilities…', 'active');
+          break;
+        case 'iter:think:done':
+        case 'iter:analyze:done':
+          var action = ev.action || ev.decision || '';
+          var decisionIcon = action === 'skip' ? '⏭️' : action === 'force_fix' ? '⚡' : '🔧';
+          setStepperStep('think', 'done', action.replace(/_/g, ' '));
+          updateLastTimeline('🧠 Decision: <strong>' + decisionIcon + ' ' + action.replace(/_/g, ' ') + '</strong>' + (ev.reason ? ' — ' + ev.reason : '') + (ev.thinking ? '<br><span class="dim" style="font-size:0.75rem;">💭 ' + ev.thinking.substring(0, 200) + (ev.thinking.length > 200 ? '…' : '') + '</span>' : ''), 'done');
+          break;
+
+        case 'iter:thinking':
+          // Real-time LLM thought streaming
+          var thinkDetail = document.getElementById('wfDetail-think');
+          if (thinkDetail && ev.chunk) {
+            thinkDetail.textContent = ev.chunk.substring(0, 30) + (ev.chunk.length > 30 ? '…' : '');
+          }
+          break;
+
+        case 'iter:act:start':
+        case 'iter:fix:start':
+          markPreviousStepsDone('act');
+          setStepperStep('act', 'active', ev.force ? 'Force fix…' : 'Fixing…');
+          var actDetail = document.getElementById('wfDetail-act');
+          if (actDetail) actDetail.textContent = ev.force ? 'npm audit fix --force' : 'npm audit fix';
+          addTimelineEvent('fix', (ev.force ? '⚡' : '🔧') + ' Running npm audit fix' + (ev.force ? ' --force' : '') + '…', 'active');
+          break;
+
+        case 'iter:tool:start':
+          var toolName = (ev.tool || '').replace(/_/g, ' ');
+          var actDetail2 = document.getElementById('wfDetail-act');
+          if (actDetail2) actDetail2.textContent = '🔧 ' + toolName;
+          addTimelineEvent('fix', '🔧 Tool: <strong>' + toolName + '</strong>' + (ev.parameters ? ' <span class="dim">(' + JSON.stringify(ev.parameters).substring(0, 80) + ')</span>' : ''), 'active');
+          break;
+
+        case 'iter:tool:done':
+          var toolIcon = ev.success ? '✅' : '❌';
+          addTimelineEvent(ev.success ? 'fix' : 'error', toolIcon + ' ' + (ev.tool || '').replace(/_/g, ' ') + ': ' + (ev.summary || (ev.success ? 'done' : 'failed')), ev.success ? 'done' : 'error');
+          var actDetail3 = document.getElementById('wfDetail-act');
+          if (actDetail3) actDetail3.textContent = ev.success ? '✓ ' + (ev.tool || '').replace(/_/g, ' ') : '✗ ' + (ev.tool || '').replace(/_/g, ' ');
+          break;
+
+        case 'iter:tool:error':
+          addTimelineEvent('error', '❌ Tool error: <strong>' + (ev.tool || '') + '</strong> — ' + (ev.error || 'unknown error'));
+          break;
+
+        case 'iter:act:done':
+        case 'iter:fix:done':
+          setStepperStep('act', 'done', 'Exit: ' + ev.exitCode);
+          updateLastTimeline((ev.force ? '⚡' : '🔧') + ' Fix completed (exit code: ' + ev.exitCode + ')' + (ev.toolCallCount ? ' · ' + ev.toolCallCount + ' tool calls' : ''), 'done');
+          break;
+        case 'iter:fix:error':
+          setStepperStep('act', 'error', 'Error');
+          updateLastTimeline('🔧 Fix error: ' + ev.error, 'error');
+          break;
+
+        case 'iter:verify:start':
+          markPreviousStepsDone('verify');
+          setStepperStep('verify', 'active', 'Verifying…');
+          var verifyDetail = document.getElementById('wfDetail-verify');
+          if (verifyDetail) verifyDetail.textContent = 'Re-scan';
+          addTimelineEvent('verify', '✅ Re-scanning to verify improvements…', 'active');
+          break;
+        case 'iter:verify:done':
+          var delta = ev.afterScore - ev.beforeScore;
+          var deltaStr = delta > 0 ? '<span class="text-success">+' + delta + '</span>' : delta < 0 ? '<span class="text-critical">' + delta + '</span>' : '<span class="dim">±0</span>';
+          var vulnDelta = ev.beforeVulns - ev.afterVulns;
+          var gradeStr = ev.afterGrade ? ' (Grade ' + ev.afterGrade + ')' : '';
+          var verifyIcon = delta > 0 ? '✅' : delta < 0 ? '⚠️' : '➖';
+          var regressionNote = '';
+          if (delta < 0) {
+            regressionNote = '<br><span class="text-critical">⚠️ Score decreased — the fix may have introduced breaking changes or new vulnerabilities</span>';
+          } else if (vulnDelta < 0) {
+            regressionNote = '<br><span class="text-critical">⚠️ Vulnerability count increased (' + Math.abs(vulnDelta) + ' new) — force fix may have pulled in vulnerable dependencies</span>';
+          }
+          setStepperStep('verify', 'done', ev.afterScore + '/100');
+          updateLastTimeline(verifyIcon + ' Verified — Score: <strong>' + ev.afterScore + '/100</strong>' + gradeStr + ' (' + deltaStr + ') · ' + ev.afterVulns + ' vulns remaining' + (vulnDelta > 0 ? ' <span class="text-success">(' + vulnDelta + ' fixed)</span>' : vulnDelta < 0 ? ' <span class="text-critical">(' + Math.abs(vulnDelta) + ' new)</span>' : '') + regressionNote, 'done');
+          // Mark learn step as done after verify
+          setStepperStep('learn', 'done', 'Saved');
+          var learnDetail = document.getElementById('wfDetail-learn');
+          if (learnDetail) learnDetail.textContent = 'Memory saved';
+          break;
+
+        case 'run:target_reached':
+          addTimelineEvent('success', '🎉 <strong>Target reached!</strong> Score: <strong>' + ev.score + '/100</strong> after ' + ev.iteration + '/' + _agentMaxIter + ' iteration' + (ev.iteration !== 1 ? 's' : '') + ' · Target was ' + _agentTargetGrade + ' (≥' + _agentTargetScore + ')');
+          badge.textContent = 'Target Reached';
+          badge.className = 'agent-status-badge status-success';
+          showGlobalBanner('complete!', 'gab-success');
+          setTimeout(hideGlobalBanner, 8000);
+          finishAgentUI();
+          if (ev.reportId) showViewReportButton(ev.reportId);
+          break;
+        case 'run:no_fixable':
+          addTimelineEvent('warn',
+            '⚠️ <strong>No fixable vulnerabilities remaining</strong> — ' + ev.totalVulns + ' vuln' + (ev.totalVulns !== 1 ? 's' : '') + ' need manual intervention. Score: <strong>' + ev.score + '/100</strong>' +
+            '<br><br><strong>📋 Why it stopped:</strong> <code>npm audit fix</code> cannot resolve these vulnerabilities automatically.' +
+            '<br><br><strong>💡 Recommended next steps:</strong>' +
+            '<br>1️⃣ Check the vulnerability details above — look for alternative packages' +
+            '<br>2️⃣ Try running agent again with <strong>Force Fix enabled</strong> (⚡ allows breaking changes)' +
+            '<br>3️⃣ Manually update or replace the affected packages' +
+            '<br>4️⃣ Add <code>overrides</code> in package.json for transitive dependency conflicts' +
+            '<br>5️⃣ Review if vulnerabilities are exploitable in your use case (some may be safe to ignore)');
+          badge.textContent = 'Finished';
+          badge.className = 'agent-status-badge status-warn';
+          hideGlobalBanner();
+          finishAgentUI();
+          if (ev.reportId) showViewReportButton(ev.reportId);
+          break;
+        case 'run:no_improvement':
+          var usedIter = ev.iteration || _agentIteration;
+          addTimelineEvent('warn',
+            '⚠️ <strong>No improvement detected</strong> — Score stayed at <strong>' + ev.score + '/100</strong>' +
+            '<br><br><strong>📊 Run summary:</strong>' +
+            '<br>• Completed <strong>' + usedIter + '/' + _agentMaxIter + '</strong> iterations (stopped early — no progress)' +
+            '<br>• Target was <strong>' + _agentTargetGrade + '</strong> (≥ ' + _agentTargetScore + '/100)' +
+            '<br>• Mode: <strong>' + _agentMode + '</strong> · Force allowed: <strong>' + (_agentAllowForce ? 'Yes' : 'No') + '</strong>' +
+            '<br><br><strong>🔍 Why it stopped:</strong>' +
+            '<br>The last fix attempt did not reduce vulnerabilities. Repeating the same strategy would produce the same result, so the agent stopped to avoid an infinite loop.' +
+            '<br><br><strong>💡 Try these next steps:</strong>' +
+            (!_agentAllowForce ? '<br>1️⃣ <strong>Enable Force Fix</strong> — Run the agent again with ⚡ Force enabled. This allows <code>npm audit fix --force</code> which can resolve deeper dependency conflicts (may include breaking changes).' : '<br>1️⃣ Force fix was already enabled — the vulnerabilities may need manual resolution.') +
+            '<br>2️⃣ <strong>Increase max iterations</strong> — Set to ' + (_agentMaxIter + 3) + '+ to give the agent more attempts with different strategies' +
+            '<br>3️⃣ <strong>Review vulnerable packages</strong> — Check the report for packages that need manual replacement' +
+            '<br>4️⃣ <strong>Add overrides</strong> — Use <code>overrides</code> in package.json to pin safe versions of transitive dependencies' +
+            '<br>5️⃣ <strong>Update Node.js</strong> — Some fixes require newer Node.js versions for compatibility');
+          badge.textContent = 'Finished';
+          badge.className = 'agent-status-badge status-warn';
+          hideGlobalBanner();
+          finishAgentUI();
+          if (ev.reportId) showViewReportButton(ev.reportId);
+          break;
+        case 'run:paused':
+          badge.textContent = 'Paused';
+          badge.className = 'agent-status-badge status-paused';
+          addTimelineEvent('info', '⏸ Agent paused before iteration ' + ev.iteration);
+          document.getElementById('agentPauseBtn').style.display = 'none';
+          document.getElementById('agentResumeBtn').style.display = '';
+          showGlobalBanner('paused', 'gab-paused');
+          break;
+        case 'run:resumed':
+          badge.textContent = 'Running';
+          badge.className = 'agent-status-badge status-running';
+          addTimelineEvent('info', '▶ Agent resumed');
+          document.getElementById('agentPauseBtn').style.display = '';
+          document.getElementById('agentResumeBtn').style.display = 'none';
+          showGlobalBanner('running');
+          break;
+        case 'run:stopped':
+          badge.textContent = 'Stopped';
+          badge.className = 'agent-status-badge status-stopped';
+          addTimelineEvent('info', '⏹ Agent stopped by user');
+          hideGlobalBanner();
+          finishAgentUI();
+          break;
+
+        case 'run:complete':
+          // Final separator + done line
+          var durSec = ev.duration ? (ev.duration / 1000).toFixed(1) + 's' : '';
+          addTimelineEvent('complete', '<hr style="border-color:var(--border);margin:4px 0">' +
+            '<strong>🏁 AGENT FINISHED</strong>' +
+            (ev.totalIterations ? ' — ' + ev.totalIterations + ' iteration' + (ev.totalIterations !== 1 ? 's' : '') : '') +
+            (durSec ? ' in ' + durSec : '') +
+            (ev.reachedTarget ? ' · <span class="text-success">Target reached ✓</span>' : ' · Target not reached'));
+          showAgentSummary(ev);
+          // Only override badge if it still says Running (specific reasons set their own badge)
+          if (badge.textContent === 'Running' || badge.textContent === 'Starting…') {
+            badge.textContent = 'Finished';
+            badge.className = 'agent-status-badge status-success';
+          }
+          hideGlobalBanner();
+          finishAgentUI();
+          // Show link to updated report
+          if (ev.finalReportId) {
+            showViewReportButton(ev.finalReportId);
+          }
+          break;
+
+        case 'run:error':
+          addTimelineEvent('error', '❌ Agent error: ' + ev.error);
+          badge.textContent = 'Error';
+          badge.className = 'agent-status-badge status-error';
+          hideGlobalBanner();
+          finishAgentUI();
+          break;
+
+        case 'llm:status':
+          if (ev.available) {
+            addTimelineEvent('info', '🧠 LLM connected: <strong>' + (ev.model || 'AI') + '</strong> — AI mode active');
+          } else {
+            addTimelineEvent('warn', '⚠️ LLM unavailable — using <strong>' + (ev.mode || 'rules') + '</strong> mode' + (ev.reason ? ': ' + ev.reason : ''));
+          }
+          break;
+
+        case 'iter:failure_analysis:start':
+          addTimelineEvent('analyze', '🔬 Analyzing why fix didn\'t improve score…', 'active');
+          break;
+        case 'iter:failure_analysis:done':
+          if (ev.recommendation) {
+            addTimelineEvent('analyze', '💡 Recommendation: <strong>' + (ev.recommendation.action || '').replace(/_/g, ' ') + '</strong>' + (ev.recommendation.reason ? ' — ' + ev.recommendation.reason : ''), 'done');
+          }
+          break;
+      }
+
+      // Auto-scroll timeline
+      var tl = document.getElementById('agentTimeline');
+      tl.scrollTop = tl.scrollHeight;
+
+      // Persist state after every event
+      _persistAgentState();
+    }
+
+    function addTimelineEvent(type, html, state) {
+      var tl = document.getElementById('agentTimeline');
+      var div = document.createElement('div');
+      div.className = 'agent-tl-event agent-tl-' + type + (state ? ' tl-' + state : '');
+      div.innerHTML = '<span class="agent-tl-time">' + new Date().toLocaleTimeString() + '</span>' + html;
+      tl.appendChild(div);
+    }
+
+    function updateLastTimeline(html, state) {
+      var tl = document.getElementById('agentTimeline');
+      var last = tl.lastElementChild;
+      if (last) {
+        var time = last.querySelector('.agent-tl-time');
+        var timeStr = time ? time.outerHTML : '';
+        last.innerHTML = timeStr + html;
+        last.className = last.className.replace(/tl-active/g, '').trim() + (state ? ' tl-' + state : '');
+      }
+    }
+
+    function formatIterationSummary(it) {
+      // Resolve strategy — it's an object {action, reason} not a string
+      var strategyLabel = 'scan only';
+      var strategyIcon = '🔍';
+      if (it.strategy && it.strategy.action) {
+        var act = it.strategy.action;
+        if (act === 'safe_fix') { strategyLabel = 'safe fix'; strategyIcon = '🔧'; }
+        else if (act === 'force_fix') { strategyLabel = 'force fix'; strategyIcon = '⚡'; }
+        else if (act === 'skip') { strategyLabel = 'skipped'; strategyIcon = '⏭️'; }
+        else { strategyLabel = act.replace(/_/g, ' '); strategyIcon = '🔧'; }
+      } else if (typeof it.strategy === 'string') {
+        strategyLabel = it.strategy;
+      }
+
+      // Scores
+      var before = (it.beforeScore != null) ? it.beforeScore : '?';
+      var after = (it.afterScore != null) ? it.afterScore : before;
+      var scoreDelta = (it.beforeScore != null && it.afterScore != null) ? (it.afterScore - it.beforeScore) : 0;
+      var deltaHtml = scoreDelta > 0
+        ? ' <span class="text-success">(+' + scoreDelta + ')</span>'
+        : scoreDelta < 0
+          ? ' <span class="text-critical">(' + scoreDelta + ')</span>'
+          : '';
+
+      // Vulnerability counts
+      var vulnHtml = '';
+      if (it.beforeVulns != null && it.afterVulns != null) {
+        var vulnDelta = it.beforeVulns - it.afterVulns;
+        vulnHtml = ' · Vulns: ' + it.beforeVulns + ' → ' + it.afterVulns;
+        if (vulnDelta > 0) vulnHtml += ' <span class="text-success">(-' + vulnDelta + ')</span>';
+      } else if (it.beforeVulns != null) {
+        vulnHtml = ' · ' + it.beforeVulns + ' vuln' + (it.beforeVulns !== 1 ? 's' : '');
+      }
+
+      // Result label
+      var resultLabel = it.result || 'unknown';
+      var resultClass = '';
+      switch (it.result) {
+        case 'target_reached': resultLabel = '🎉 target reached'; resultClass = 'text-success'; break;
+        case 'fixed':          resultLabel = '✅ improved'; resultClass = 'text-success'; break;
+        case 'no_improvement':  resultLabel = '⚠️ no change'; resultClass = 'text-warning'; break;
+        case 'no_fixable':      resultLabel = '⏭️ nothing fixable'; resultClass = 'text-warning'; break;
+        case 'error':           resultLabel = '❌ error'; resultClass = 'text-critical'; break;
+      }
+
+      return '<strong>' + strategyIcon + ' Iteration ' + it.number + '</strong> — ' +
+        '<em>' + strategyLabel + '</em>' +
+        (it.strategy && it.strategy.reason ? ' <span class="dim">(' + it.strategy.reason + ')</span>' : '') +
+        '<br>Score: <strong>' + before + '</strong> → <strong>' + after + '</strong>' + deltaHtml +
+        vulnHtml +
+        ' · <span class="' + resultClass + '">' + resultLabel + '</span>';
+    }
+
+    function showAgentSummary(data) {
+      var sumEl = document.getElementById('agentSummary');
+      if (!data.before || !data.after) { sumEl.classList.add('hidden'); return; }
+
+      var scoreDelta = data.after.score - data.before.score;
+      var vulnDelta = data.before.vulns - data.after.vulns;
+      var dur = data.duration ? (data.duration / 1000).toFixed(1) + 's' : '—';
+
+      // Score change display with proper colors for positive/negative
+      var scoreChangeHtml = data.before.score + ' → <strong>' + data.after.score + '</strong>';
+      if (scoreDelta > 0) scoreChangeHtml += ' <span class="text-success">(+' + scoreDelta + ')</span>';
+      else if (scoreDelta < 0) scoreChangeHtml += ' <span class="text-critical">(' + scoreDelta + ')</span>';
+      else scoreChangeHtml += ' <span class="dim">(no change)</span>';
+
+      // Vuln change display
+      var vulnChangeHtml = data.before.vulns + ' → <strong>' + data.after.vulns + '</strong>';
+      if (vulnDelta > 0) vulnChangeHtml += ' <span class="text-success">(' + vulnDelta + ' fixed)</span>';
+      else if (vulnDelta < 0) vulnChangeHtml += ' <span class="text-critical">(+' + Math.abs(vulnDelta) + ' new)</span>';
+      else vulnChangeHtml += ' <span class="dim">(no change)</span>';
+
+      // Title with icon based on outcome
+      var titleIcon = data.reachedTarget ? '🎉' : scoreDelta > 0 ? '📈' : scoreDelta < 0 ? '📉' : '📊';
+      var titleText = data.reachedTarget ? 'Target Reached!' : scoreDelta > 0 ? 'Partially Improved' : 'Agent Finished';
+
+      // Next steps guidance
+      var nextSteps = '';
+      if (!data.reachedTarget) {
+        var configNote = '<div style="margin-top:8px;padding:6px 10px;background:var(--code-bg);border-radius:6px;font-size:0.78rem;color:var(--text-dim);font-family:monospace;">' +
+          'Config: target=' + _agentTargetGrade + ' (≥' + _agentTargetScore + ') · iterations=' + data.totalIterations + '/' + _agentMaxIter + ' · force=' + (_agentAllowForce ? 'on' : 'off') + ' · mode=' + _agentMode +
+          '</div>';
+        nextSteps = configNote + '<div class="agent-summary-next" style="margin-top:10px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:0.82em;">' +
+          '<strong>💡 Recommended next steps:</strong><br><br>';
+        if (data.after.vulns > 0 && !_agentAllowForce) {
+          nextSteps += '1️⃣ <strong>Re-run with Force Fix enabled</strong> — allows breaking changes that may resolve deeper conflicts<br>' +
+            '2️⃣ <strong>Increase max iterations</strong> to ' + (_agentMaxIter + 3) + '+ for more strategy attempts<br>' +
+            '3️⃣ <strong>Review ' + data.after.vulns + ' remaining vulnerabilities</strong> — some may need manual package replacements<br>' +
+            '4️⃣ Add <code>overrides</code> in package.json to pin safe transitive dependency versions';
+        } else if (data.after.vulns > 0 && _agentAllowForce) {
+          nextSteps += '1️⃣ <strong>Review the ' + data.after.vulns + ' remaining vulnerabilities</strong> — these likely need manual intervention<br>' +
+            '2️⃣ <strong>Replace vulnerable packages</strong> with maintained alternatives<br>' +
+            '3️⃣ Add <code>overrides</code> in package.json to pin safe versions of transitive dependencies<br>' +
+            '4️⃣ Check if vulnerabilities are exploitable in your context (some may be acceptable risk)';
+        } else {
+          nextSteps += 'All vulnerabilities have been fixed. Run a fresh scan to confirm the results.';
+        }
+        nextSteps += '</div>';
+      }
+
+      // Stop reason
+      var stopReason = data.reachedTarget ? '🎉 Target reached' :
+        data.status === 'stopped' ? '⏹ Manually stopped' :
+        (data.totalIterations >= _agentMaxIter) ? '🔄 Max iterations reached' :
+        (data.after.vulns > 0 && scoreDelta === 0) ? '⚠️ No improvement — stopped early' :
+        '✅ Completed';
+
+      sumEl.innerHTML =
+        '<div class="agent-summary-title">' + titleIcon + ' ' + titleText + '</div>' +
+        '<div class="agent-summary-grid">' +
+          '<div class="agent-summary-stat">' +
+            '<span class="agent-summary-label">Score</span>' +
+            '<span class="agent-summary-value">' + scoreChangeHtml + '</span>' +
+          '</div>' +
+          '<div class="agent-summary-stat">' +
+            '<span class="agent-summary-label">Vulnerabilities</span>' +
+            '<span class="agent-summary-value">' + vulnChangeHtml + '</span>' +
+          '</div>' +
+          '<div class="agent-summary-stat">' +
+            '<span class="agent-summary-label">Iterations</span>' +
+            '<span class="agent-summary-value">' + data.totalIterations + ' / ' + _agentMaxIter + '</span>' +
+          '</div>' +
+          '<div class="agent-summary-stat">' +
+            '<span class="agent-summary-label">Duration</span>' +
+            '<span class="agent-summary-value">' + dur + '</span>' +
+          '</div>' +
+          '<div class="agent-summary-stat" style="grid-column: 1 / -1;">' +
+            '<span class="agent-summary-label">Stop Reason</span>' +
+            '<span class="agent-summary-value">' + stopReason + '</span>' +
+          '</div>' +
+        '</div>' +
+        nextSteps +
+        (data.finalReportId ? '<a href="/scan/' + data.finalReportId + '?fixed=true" class="btn btn-primary btn-sm" style="margin-top:12px;">View Final Report →</a>' : '');
+
+      sumEl.classList.remove('hidden');
+    }
+
+    /* Poll agent status when SSE connection drops unexpectedly */
+    function checkAgentFinalStatus(runId) {
+      fetch('/api/agent/state/' + runId)
+        .then(function(r) { return r.json(); })
+        .then(function(state) {
+          var badge = document.getElementById('agentStatusBadge');
+          if (!state || !state.status) return;
+
+          // If agent already finished but badge still says Running
+          if (state.status === 'completed' || state.status === 'stopped' || state.status === 'failed') {
+            if (badge.textContent === 'Running' || badge.textContent === 'Starting…') {
+              if (state.status === 'completed') {
+                badge.textContent = 'Finished';
+                badge.className = 'agent-status-badge status-success';
+              } else if (state.status === 'stopped') {
+                badge.textContent = 'Stopped';
+                badge.className = 'agent-status-badge status-stopped';
+              } else {
+                badge.textContent = 'Error';
+                badge.className = 'agent-status-badge status-error';
+              }
+            }
+            finishAgentUI();
+
+            // Show view-report button instead of auto-navigating
+            var lastIter = state.iterations && state.iterations[state.iterations.length - 1];
+            if (lastIter && lastIter.report && lastIter.report.id) {
+              showViewReportButton(lastIter.report.id);
+            }
+          }
+        })
+        .catch(function() { /* ignore */ });
+    }
+
+    /* Store the final report ID so the "View Report" button works */
+    var _finalReportId = null;
+    function showViewReportButton(reportId) {
+      _finalReportId = reportId;
+      var btn = document.getElementById('agentViewReportBtn');
+      btn.style.display = '';
+      btn.title = 'View Updated Report';
+      addTimelineEvent('info', '✅ Done — <a href="/scan/' + reportId + '?fixed=true" style="color:var(--accent);text-decoration:underline;">View updated report →</a>');
+    }
+    function viewFinalReport() {
+      if (_finalReportId) window.location.href = '/scan/' + _finalReportId + '?fixed=true';
+    }
+
+    /* ======= Bottom Output Panel (agent terminal) ======= */
+    function openOutputPanel() {
+      var panel = document.getElementById('outputPanel');
+      panel.classList.remove('hidden', 'minimized');
+    }
+    function closeOutputPanel() {
+      document.getElementById('outputPanel').classList.add('hidden');
+    }
+    function toggleOutputPanel() {
+      var panel = document.getElementById('outputPanel');
+      if (panel.classList.contains('hidden')) {
+        panel.classList.remove('hidden', 'minimized');
+      } else {
+        panel.classList.add('hidden');
+      }
+    }
+
+    /* ======= Right Details Panel ======= */
+    function openRightPanel() {
+      document.getElementById('rightPanel').classList.remove('hidden');
+    }
+    function closeRightPanel() {
+      document.getElementById('rightPanel').classList.add('hidden');
+    }
+    function toggleRightPanel() {
+      document.getElementById('rightPanel').classList.toggle('hidden');
+    }
+    function switchRightTab(tabName) {
+      document.querySelectorAll('.rp-tab').forEach(function(t) {
+        t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
+      });
+    }
+
+    function finishAgentUI() {
+      document.getElementById('agentPauseBtn').style.display = 'none';
+      document.getElementById('agentResumeBtn').style.display = 'none';
+      document.getElementById('agentStopBtn').style.display = 'none';
+      if (agentEventSource) { agentEventSource.close(); agentEventSource = null; }
+      // Save final state but mark it as finished
+      _persistAgentState();
+    }
+
+    /* -------- Drag-to-resize output panel (vertical) -------- */
+    (function() {
+      var drag = document.getElementById('outputPanelDrag');
+      var panel = document.getElementById('outputPanel');
+      var startY, startH;
+
+      function onMove(e) {
+        var clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        var newH = startH + (startY - clientY);
+        newH = Math.max(80, Math.min(newH, window.innerHeight * 0.7));
+        panel.style.height = newH + 'px';
+      }
+      function onUp() {
+        drag.classList.remove('dragging');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onUp);
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+      }
+      function onDown(e) {
+        e.preventDefault();
+        startY = e.touches ? e.touches[0].clientY : e.clientY;
+        startH = panel.offsetHeight;
+        drag.classList.add('dragging');
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = 'ns-resize';
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        document.addEventListener('touchmove', onMove);
+        document.addEventListener('touchend', onUp);
+      }
+      drag.addEventListener('mousedown', onDown);
+      drag.addEventListener('touchstart', onDown);
+    })();
+
+    /* -------- Drag-to-resize right panel (horizontal) -------- */
+    (function() {
+      var drag = document.getElementById('rightPanelDrag');
+      var panel = document.getElementById('rightPanel');
+      var startX, startW;
+
+      function onMove(e) {
+        var clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        var newW = startW + (startX - clientX);
+        newW = Math.max(240, Math.min(newW, window.innerWidth * 0.6));
+        panel.style.width = newW + 'px';
+      }
+      function onUp() {
+        drag.classList.remove('dragging');
+        document.removeEventListener('mousemove', onMove);
+        document.removeEventListener('mouseup', onUp);
+        document.removeEventListener('touchmove', onMove);
+        document.removeEventListener('touchend', onUp);
+        document.body.style.userSelect = '';
+        document.body.style.cursor = '';
+      }
+      function onDown(e) {
+        e.preventDefault();
+        startX = e.touches ? e.touches[0].clientX : e.clientX;
+        startW = panel.offsetWidth;
+        drag.classList.add('dragging');
+        document.body.style.userSelect = 'none';
+        document.body.style.cursor = 'ew-resize';
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+        document.addEventListener('touchmove', onMove);
+        document.addEventListener('touchend', onUp);
+      }
+      drag.addEventListener('mousedown', onDown);
+      drag.addEventListener('touchstart', onDown);
+    })();
+
+    function pauseAgent() {
+      if (!agentRunId) return;
+      fetch('/api/agent/pause/' + agentRunId, { method: 'POST' });
+    }
+    function resumeAgent() {
+      if (!agentRunId) return;
+      fetch('/api/agent/resume/' + agentRunId, { method: 'POST' });
+    }
+    function stopAgent() {
+      if (!agentRunId) return;
+      if (!confirm('Stop the agent? It will finish the current step but won\'t continue.')) return;
+      fetch('/api/agent/stop/' + agentRunId, { method: 'POST' });
+    }
+
+    /* Toggle vulnerability detail rows */
+    document.querySelectorAll('.vuln-row').forEach(function(row, i) {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', function() {
+        var detail = document.querySelectorAll('.vuln-detail-row')[i];
+        if (detail) {
+          detail.classList.toggle('expanded');
+          row.classList.toggle('row-expanded');
+        }
+      });
+    });
+
+    /* Filter vulnerabilities by severity */
+    function filterVulns(severity) {
+      var section = document.getElementById('vuln-section');
+      if (!section) return;
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+      var rows = document.querySelectorAll('.vuln-row');
+      var detailRows = document.querySelectorAll('.vuln-detail-row');
+      var label = document.getElementById('vulnFilterLabel');
+      var shown = 0;
+
+      rows.forEach(function(row, i) {
+        var sev = row.getAttribute('data-severity');
+        var show = (severity === 'all' || sev === severity);
+        row.style.display = show ? '' : 'none';
+        if (detailRows[i]) detailRows[i].style.display = show && detailRows[i].classList.contains('expanded') ? 'table-row' : 'none';
+        if (show) shown++;
+      });
+
+      if (label) {
+        if (severity === 'all') {
+          label.innerHTML = 'Showing all <strong>' + rows.length + '</strong> vulnerabilities — click a row to see details';
+        } else {
+          label.innerHTML = 'Filtered: <strong>' + shown + '</strong> ' + severity + ' vulnerabilit' + (shown === 1 ? 'y' : 'ies') + ' — <a href="#" onclick="filterVulns(\'all\'); return false;">show all</a>';
+        }
+      }
+    }
+
+    /* Auto-dismiss alerts */
+    document.querySelectorAll('.alert-dismissible').forEach(function(el) {
+      setTimeout(function() { el.style.opacity = '0'; setTimeout(function() { el.remove(); }, 300); }, 10000);
+    });
+
+    /* Scroll to fixed banner if present */
+    <% if (fixed) { %>
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    <% } %>
+
+    /* ============================================================== */
+    /*  Delete project / scan                                          */
+    /* ============================================================== */
+    function deleteProject(projectPath, projectName) {
+      if (!confirm('Delete project "' + projectName + '" and ALL its scan reports?\n\nThis only removes scan data — it does NOT touch your source code.')) return;
+      fetch('/api/project', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectPath: projectPath })
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success) {
+          alert('Deleted ' + (data.deleted ? data.deleted.length : 0) + ' scan(s). Redirecting to dashboard…');
+          window.location.href = '/';
+        } else {
+          alert('Delete failed: ' + (data.error || 'Unknown error'));
+        }
+      })
+      .catch(function(e) { alert('Delete failed: ' + e.message); });
+    }
+
+    function deleteScan(scanId) {
+      if (!confirm('Delete this scan report?\n\nID: ' + scanId)) return;
+      fetch('/api/scans/' + encodeURIComponent(scanId), { method: 'DELETE' })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success) {
+          alert('Scan deleted. Redirecting to dashboard…');
+          window.location.href = '/';
+        } else {
+          alert('Delete failed: ' + (data.error || 'Unknown error'));
+        }
+      })
+      .catch(function(e) { alert('Delete failed: ' + e.message); });
+    }
+  </script>
+  </body>
+
+</html>

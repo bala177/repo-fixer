@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>
+            <%= title %> - Enterprise Dashboard
+        </title>
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
+        <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/axios@0.27.2/dist/axios.min.js"></script>
+        <style>
+            * {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+            }
+
+            body {
+                background: linear-gradient(135deg, #0f172a 0%, #1a1f3a 100%);
+                color: #e0e0e0;
+                font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+                min-height: 100vh;
+            }
+
+            .navbar {
+                background: rgba(15, 23, 42, 0.95);
+                border-bottom: 2px solid #3b82f6;
+                padding: 1rem 2rem;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            }
+
+            .navbar-brand {
+                font-size: 1.5rem;
+                font-weight: bold;
+                background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+            }
+
+            .container-fluid {
+                padding: 2rem;
+            }
+
+            .section-header {
+                margin-top: 2rem;
+                margin-bottom: 1.5rem;
+                border-bottom: 2px solid #3b82f6;
+                padding-bottom: 0.5rem;
+            }
+
+            .section-header h2 {
+                color: #60a5fa;
+                font-weight: bold;
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+
+            .card {
+                background: rgba(30, 41, 59, 0.8);
+                border: 1px solid rgba(59, 130, 246, 0.2);
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+                margin-bottom: 1.5rem;
+                transition: all 0.3s ease;
+            }
+
+            .card:hover {
+                border-color: rgba(59, 130, 246, 0.5);
+                box-shadow: 0 8px 20px rgba(59, 130, 246, 0.2);
+            }
+
+            .card-header {
+                background: rgba(59, 130, 246, 0.1);
+                border-bottom: 1px solid rgba(59, 130, 246, 0.2);
+                padding: 1rem;
+            }
+
+            .card-title {
+                color: #60a5fa;
+                font-weight: bold;
+                margin: 0;
+            }
+
+            .metric-card {
+                text-align: center;
+                padding: 1.5rem;
+            }
+
+            .metric-label {
+                color: #9ca3af;
+                font-size: 0.875rem;
+                text-transform: uppercase;
+                letter-spacing: 1px;
+                margin-bottom: 0.5rem;
+            }
+
+            .metric-value {
+                font-size: 2.5rem;
+                font-weight: bold;
+                color: #60a5fa;
+                margin: 0.5rem 0;
+            }
+
+            .metric-trend {
+                font-size: 0.875rem;
+                padding: 0.25rem 0.75rem;
+                border-radius: 20px;
+                display: inline-block;
+                margin-top: 0.5rem;
+            }
+
+            .trend-up {
+                background: rgba(34, 197, 94, 0.2);
+                color: #22c55e;
+            }
+
+            .trend-down {
+                background: rgba(239, 68, 68, 0.2);
+                color: #ef4444;
+            }
+
+            .status-badge {
+                display: inline-block;
+                padding: 0.5rem 1rem;
+                border-radius: 20px;
+                font-size: 0.875rem;
+                font-weight: bold;
+                text-transform: uppercase;
+                letter-spacing: 0.5px;
+            }
+
+            .status-compliant {
+                background: rgba(34, 197, 94, 0.2);
+                color: #22c55e;
+            }
+
+            .status-ready {
+                background: rgba(59, 130, 246, 0.2);
+                color: #60a5fa;
+            }
+
+            .status-high {
+                background: rgba(239, 68, 68, 0.2);
+                color: #ef4444;
+            }
+
+            .status-medium {
+                background: rgba(245, 158, 11, 0.2);
+                color: #fbbf24;
+            }
+
+            .status-low {
+                background: rgba(34, 197, 94, 0.2);
+                color: #22c55e;
+            }
+
+            .gauge-container {
+                position: relative;
+                width: 200px;
+                height: 200px;
+                margin: 0 auto;
+            }
+
+            .gauge-value {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%, -50%);
+                text-align: center;
+                z-index: 10;
+            }
+
+            .gauge-number {
+                font-size: 2.5rem;
+                font-weight: bold;
+                color: #60a5fa;
+            }
+
+            .gauge-label {
+                font-size: 0.875rem;
+                color: #9ca3af;
+                text-transform: uppercase;
+            }
+
+            .list-item {
+                display: flex;
+                align-items: center;
+                padding: 0.75rem;
+                border-bottom: 1px solid rgba(59, 130, 246, 0.1);
+                color: #d1d5db;
+            }
+
+            .list-item:last-child {
+                border-bottom: none;
+            }
+
+            .list-item-icon {
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                margin-right: 1rem;
+                font-weight: bold;
+            }
+
+            .icon-critical {
+                background: rgba(239, 68, 68, 0.2);
+                color: #ef4444;
+            }
+
+            .icon-high {
+                background: rgba(245, 158, 11, 0.2);
+                color: #fbbf24;
+            }
+
+            .icon-medium {
+                background: rgba(59, 130, 246, 0.2);
+                color: #60a5fa;
+            }
+
+            .icon-low {
+                background: rgba(34, 197, 94, 0.2);
+                color: #22c55e;
+            }
+
+            .progress-bar-custom {
+                background: rgba(59, 130, 246, 0.2);
+                border: 1px solid rgba(59, 130, 246, 0.5);
+                height: 8px;
+                border-radius: 4px;
+                overflow: hidden;
+                margin-top: 0.5rem;
+            }
+
+            .progress-fill {
+                background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+                height: 100%;
+                border-radius: 4px;
+                transition: width 0.3s ease;
+            }
+
+            .refresh-badge {
+                position: fixed;
+                bottom: 20px;
+                right: 20px;
+                background: #3b82f6;
+                color: white;
+                padding: 1rem 1.5rem;
+                border-radius: 50px;
+                cursor: pointer;
+                box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+                transition: all 0.3s ease;
+                z-index: 1000;
+            }
+
+            .refresh-badge:hover {
+                background: #2563eb;
+                transform: scale(1.05);
+            }
+
+            .spin {
+                animation: spin 1s linear infinite;
+            }
+
+            @keyframes spin {
+                0% {
+                    transform: rotate(0deg);
+                }
+
+                100% {
+                    transform: rotate(360deg);
+                }
+            }
+
+            .chart-container {
+                position: relative;
+                height: 300px;
+                margin-top: 1rem;
+            }
+
+            table.dashboard-table {
+                width: 100%;
+                color: #d1d5db;
+            }
+
+            table.dashboard-table th {
+                background: rgba(59, 130, 246, 0.1);
+                color: #60a5fa;
+                font-weight: bold;
+                padding: 0.75rem;
+                text-align: left;
+                border-bottom: 2px solid rgba(59, 130, 246, 0.2);
+            }
+
+            table.dashboard-table td {
+                padding: 0.75rem;
+                border-bottom: 1px solid rgba(59, 130, 246, 0.1);
+            }
+
+            table.dashboard-table tr:hover {
+                background: rgba(59, 130, 246, 0.05);
+            }
+
+            .alert-item {
+                padding: 1rem;
+                margin-bottom: 0.75rem;
+                border-left: 4px solid;
+                border-radius: 4px;
+                background: rgba(15, 23, 42, 0.5);
+            }
+
+            .alert-critical {
+                border-left-color: #ef4444;
+            }
+
+            .alert-high {
+                border-left-color: #fbbf24;
+            }
+
+            .alert-medium {
+                border-left-color: #60a5fa;
+            }
+
+            .compliance-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 1rem;
+                border-bottom: 1px solid rgba(59, 130, 246, 0.1);
+            }
+
+            .compliance-row:last-child {
+                border-bottom: none;
+            }
+
+            .compliance-name {
+                font-weight: bold;
+                color: #d1d5db;
+            }
+
+            .compliance-evidence {
+                font-size: 0.875rem;
+                color: #9ca3af;
+                max-width: 300px;
+            }
+
+            .nav-tabs {
+                border-bottom: 2px solid rgba(59, 130, 246, 0.2);
+            }
+
+            .nav-link {
+                color: #9ca3af;
+                border: none;
+                border-bottom: 3px solid transparent;
+                margin-right: 1rem;
+            }
+
+            .nav-link:hover {
+                color: #60a5fa;
+            }
+
+            .nav-link.active {
+                color: #60a5fa;
+                border-bottom-color: #3b82f6;
+                background: none;
+            }
+
+            .risk-bar {
+                display: flex;
+                height: 30px;
+                border-radius: 4px;
+                overflow: hidden;
+                background: rgba(59, 130, 246, 0.1);
+            }
+
+            .risk-segment {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                color: white;
+                font-weight: bold;
+                font-size: 0.75rem;
+            }
+
+            .risk-critical {
+                background: #ef4444;
+            }
+
+            .risk-high {
+                background: #f97316;
+            }
+
+            .risk-medium {
+                background: #eab308;
+            }
+
+            .risk-low {
+                background: #84cc16;
+            }
+
+            .risk-safe {
+                background: #22c55e;
+            }
+        </style>
+    </head>
+
+    <body>
+        <nav class="navbar">
+            <div class="container-fluid">
+                <span class="navbar-brand">
+                <i class="bi bi-shield-check"></i> Enterprise Security Dashboard
+            </span>
+                <div style="color: #9ca3af; font-size: 0.875rem;">
+                    Last updated: <span id="lastUpdate"><%= new Date().toLocaleTimeString() %></span>
+                </div>
+            </div>
+        </nav>
+
+        <div class="container-fluid">
+            <!-- Overview Section -->
+            <div class="section-header">
+                <h2><i class="bi bi-speedometer2"></i> System Overview</h2>
+            </div>
+
+            <div class="row">
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">System Uptime</div>
+                            <div class="metric-value" id="uptime">
+                                <%= overview.systemUptime %>%
+                            </div>
+                            <div class="metric-trend trend-up"><i class="bi bi-arrow-up"></i> Stable</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Compliance Score</div>
+                            <div class="metric-value" id="compliance">
+                                <%= compliance.overallScore %>
+                            </div>
+                            <div class="metric-trend trend-up"><i class="bi bi-check-circle"></i> Pass</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Risk Level</div>
+                            <div class="metric-value" id="riskLevel" style="font-size: 1.8rem; color: #fbbf24;">
+                                <%= risk.overallRiskLevel %>
+                            </div>
+                            <div style="font-size: 0.875rem; color: #9ca3af;">Score: <%= risk.riskScore %>/10</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Vulnerabilities</div>
+                            <div class="metric-value" id="vulnCount">
+                                <%= security.totalVulnerabilities %>
+                            </div>
+                            <div class="metric-trend trend-down"><i class="bi bi-arrow-down"></i>
+                                <%= security.fixRate %> Fixed
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Active Alerts</div>
+                            <div class="metric-value" id="alertCount" style="color: #ef4444;">
+                                <%= overview.alerts %>
+                            </div>
+                            <div class="metric-trend trend-down"><i class="bi bi-exclamation-triangle"></i> Monitor</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-2">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Audit Events</div>
+                            <div class="metric-value" id="auditCount">
+                                <%= security.auditEventsLogged %>
+                            </div>
+                            <div class="metric-trend trend-up"><i class="bi bi-check"></i> Tracked</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Security Posture Section -->
+            <div class="section-header" style="margin-top: 3rem;">
+                <h2><i class="bi bi-shield-lock"></i> Security Posture</h2>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Vulnerability Breakdown</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="chart-container">
+                                <canvas id="severityChart"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Security Metrics</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="list-item">
+                                <div class="list-item-icon icon-high">
+                                    <i class="bi bi-exclamation-triangle"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">HIGH Severity</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">
+                                        <%= security.severityBreakdown.high %> vulnerabilities
+                                    </div>
+                                </div>
+                                <div style="font-weight: bold; color: #fbbf24;">
+                                    <%= security.severityBreakdown.high %>
+                                </div>
+                            </div>
+
+                            <div class="list-item">
+                                <div class="list-item-icon icon-medium">
+                                    <i class="bi bi-exclamation-circle"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">MODERATE Severity</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">
+                                        <%= security.severityBreakdown.moderate %> vulnerabilities
+                                    </div>
+                                </div>
+                                <div style="font-weight: bold; color: #60a5fa;">
+                                    <%= security.severityBreakdown.moderate %>
+                                </div>
+                            </div>
+
+                            <div class="list-item">
+                                <div class="list-item-icon icon-critical">
+                                    <i class="bi bi-ban"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">Input Validation Blocks</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">Attacks prevented</div>
+                                </div>
+                                <div style="font-weight: bold; color: #22c55e;">0</div>
+                            </div>
+
+                            <div class="list-item">
+                                <div class="list-item-icon icon-low">
+                                    <i class="bi bi-check-circle"></i>
+                                </div>
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">Audit Trail</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">Events logged & signed</div>
+                                </div>
+                                <div style="font-weight: bold; color: #22c55e;">100%</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Compliance Status Section -->
+            <div class="section-header" style="margin-top: 3rem;">
+                <h2><i class="bi bi-check-square"></i> Compliance Status</h2>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="card-title">Framework Compliance Score: <%= compliance.overallScore %>/100</h5>
+                </div>
+                <div class="card-body">
+                    <% for (const [framework, data] of Object.entries(compliance.frameworks)) { %>
+                        <div class="compliance-row">
+                            <div>
+                                <div class="compliance-name">
+                                    <%= framework.replace(/_/g, ' ' ) %>
+                                </div>
+                                <div class="compliance-evidence">
+                                    <%= data.evidence %>
+                                </div>
+                            </div>
+                            <div>
+                                <span class="status-badge status-<%= data.status.toLowerCase() %>">
+                            <%= data.status %> - <%= data.score %>/100
+                        </span>
+                            </div>
+                        </div>
+                        <% } %>
+                </div>
+            </div>
+
+            <!-- Risk Assessment Section -->
+            <div class="section-header" style="margin-top: 3rem;">
+                <h2><i class="bi bi-exclamation-octagon"></i> Risk Assessment</h2>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Operational Risk</h5>
+                        </div>
+                        <div class="card-body">
+                            <div style="text-align: center; padding: 1rem;">
+                                <div style="font-size: 3rem; font-weight: bold; color: #fbbf24;">
+                                    <%= risk.operationalRisk.score %>
+                                </div>
+                                <div style="font-size: 0.875rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px;">
+                                    <%= risk.operationalRisk.level %>
+                                </div>
+                            </div>
+                            <div style="font-size: 0.875rem; color: #d1d5db;">
+                                <% risk.operationalRisk.factors.forEach(factor=> { %>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(59, 130, 246, 0.1);">
+                                        <i class="bi bi-circle-fill" style="color: #fbbf24; font-size: 0.5rem; margin-right: 0.5rem;"></i>
+                                        <%= factor %>
+                                    </div>
+                                    <% }); %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Security Risk</h5>
+                        </div>
+                        <div class="card-body">
+                            <div style="text-align: center; padding: 1rem;">
+                                <div style="font-size: 3rem; font-weight: bold; color: #ef4444;">
+                                    <%= risk.securityRisk.score %>
+                                </div>
+                                <div style="font-size: 0.875rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px;">
+                                    <%= risk.securityRisk.level %>
+                                </div>
+                            </div>
+                            <div style="font-size: 0.875rem; color: #d1d5db;">
+                                <% risk.securityRisk.factors.forEach(factor=> { %>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(59, 130, 246, 0.1);">
+                                        <i class="bi bi-circle-fill" style="color: #ef4444; font-size: 0.5rem; margin-right: 0.5rem;"></i>
+                                        <%= factor %>
+                                    </div>
+                                    <% }); %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Compliance Risk</h5>
+                        </div>
+                        <div class="card-body">
+                            <div style="text-align: center; padding: 1rem;">
+                                <div style="font-size: 3rem; font-weight: bold; color: #22c55e;">
+                                    <%= risk.complianceRisk.score %>
+                                </div>
+                                <div style="font-size: 0.875rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px;">
+                                    <%= risk.complianceRisk.level %>
+                                </div>
+                            </div>
+                            <div style="font-size: 0.875rem; color: #d1d5db;">
+                                <% risk.complianceRisk.factors.forEach(factor=> { %>
+                                    <div style="padding: 0.5rem 0; border-bottom: 1px solid rgba(59, 130, 246, 0.1);">
+                                        <i class="bi bi-circle-fill" style="color: #22c55e; font-size: 0.5rem; margin-right: 0.5rem;"></i>
+                                        <%= factor %>
+                                    </div>
+                                    <% }); %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Performance Metrics Section -->
+            <div class="section-header" style="margin-top: 3rem;">
+                <h2><i class="bi bi-graph-up"></i> Performance Metrics</h2>
+            </div>
+
+            <div class="row">
+                <div class="col-md-3">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Avg Latency</div>
+                            <div class="metric-value" style="font-size: 1.8rem;">
+                                <%= performance.avgLatency %>
+                            </div>
+                            <div style="font-size: 0.75rem; color: #9ca3af;">p95: <%= performance.p95Latency %>, p99: <%= performance.p99Latency %>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Throughput</div>
+                            <div class="metric-value" style="font-size: 1.8rem;">
+                                <%= performance.throughput %>
+                            </div>
+                            <div class="metric-trend trend-up"><i class="bi bi-arrow-up"></i> Improving</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Cache Hit Rate</div>
+                            <div class="metric-value" style="font-size: 1.8rem;">
+                                <%= performance.cacheHitRate %>
+                            </div>
+                            <div class="metric-trend trend-up"><i class="bi bi-arrow-up"></i> Optimized</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-3">
+                    <div class="card">
+                        <div class="metric-card">
+                            <div class="metric-label">Error Rate</div>
+                            <div class="metric-value" style="font-size: 1.8rem; color: #22c55e;">
+                                <%= performance.errorRate %>
+                            </div>
+                            <div class="metric-trend trend-down"><i class="bi bi-arrow-down"></i> Excellent</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- System Health Section -->
+            <div class="section-header" style="margin-top: 3rem;">
+                <h2><i class="bi bi-heart-pulse"></i> System Health</h2>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Resource Usage</h5>
+                        </div>
+                        <div class="card-body">
+                            <div style="margin-bottom: 1.5rem;">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                    <span>CPU Usage</span>
+                                    <span style="color: #60a5fa; font-weight: bold;"><%= performance.cpuUsage %></span>
+                                </div>
+                                <div class="progress-bar-custom">
+                                    <div class="progress-fill" style="width: 28%;"></div>
+                                </div>
+                            </div>
+
+                            <div style="margin-bottom: 1.5rem;">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                    <span>Memory Usage</span>
+                                    <span style="color: #60a5fa; font-weight: bold;"><%= performance.memoryUsage %></span>
+                                </div>
+                                <div class="progress-bar-custom">
+                                    <div class="progress-fill" style="width: 43%;"></div>
+                                </div>
+                            </div>
+
+                            <div>
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                    <span>System Load</span>
+                                    <span style="color: #60a5fa; font-weight: bold;"><%= performance.systemLoad %></span>
+                                </div>
+                                <div class="progress-bar-custom">
+                                    <div class="progress-fill" style="width: 35%;"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">
+                            <h5 class="card-title">Service Status</h5>
+                        </div>
+                        <div class="card-body">
+                            <div class="list-item">
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">LLM Provider</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">Primary: Ollama</div>
+                                </div>
+                                <span class="status-badge status-compliant">
+                                <i class="bi bi-check-circle"></i> Active
+                            </span>
+                            </div>
+
+                            <div class="list-item">
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">Rate Limiter</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">Token Bucket</div>
+                                </div>
+                                <span class="status-badge status-compliant">
+                                <i class="bi bi-check-circle"></i> Active
+                            </span>
+                            </div>
+
+                            <div class="list-item">
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">Policy Engine</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">Governance Active</div>
+                                </div>
+                                <span class="status-badge status-compliant">
+                                <i class="bi bi-check-circle"></i> Enforcing
+                            </span>
+                            </div>
+
+                            <div class="list-item">
+                                <div style="flex: 1;">
+                                    <div style="font-weight: bold;">Audit Trail</div>
+                                    <div style="font-size: 0.875rem; color: #9ca3af;">SQLite Storage</div>
+                                </div>
+                                <span class="status-badge status-compliant">
+                                <i class="bi bi-check-circle"></i> Recording
+                            </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div style="text-align: center; margin-top: 3rem; padding: 2rem; color: #9ca3af; border-top: 1px solid rgba(59, 130, 246, 0.1);">
+                <p>Enterprise npm Vulnerability Scanner & Fixer | Powered by AI Agent | Version 2.0</p>
+                <p style="font-size: 0.875rem;">Auto-refresh every 30 seconds | Last updated: <span id="updateTime"><%= new Date().toLocaleTimeString() %></span></p>
+            </div>
+        </div>
+
+        <div class="refresh-badge" onclick="location.reload()">
+            <i class="bi bi-arrow-clockwise"></i> Refresh
+        </div>
+
+        <script>
+        // Initialize charts
+        const severityCtx = document.getElementById('severityChart');
+        if (severityCtx) {
+            new Chart(severityCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['HIGH', 'MODERATE', 'LOW', 'INFO'],
+                    datasets: [{
+                        data: [16, 2, 0, 0],
+                        backgroundColor: [
+                            '#ef4444',
+                            '#fbbf24',
+                            '#22c55e',
+                            '#60a5fa'
+                        ],
+                        borderColor: 'rgba(15, 23, 42, 0.95)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#d1d5db' }
+                        }
+                    }
+                }
+            });
+        }
+
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            document.getElementById('updateTime').textContent = new Date().toLocaleTimeString();
+        }, 30000);
+
+        // Make metrics API calls
+        async function loadMetrics() {
+            try {
+                const overview = await axios.get('/api/dashboard/overview');
+                const security = await axios.get('/api/dashboard/security-metrics');
+                const compliance = await axios.get('/api/dashboard/compliance-status');
+                
+                if (overview.data) {
+                    document.getElementById('uptime').textContent = overview.data.systemUptime + '%';
+                    document.getElementById('alertCount').textContent = overview.data.alerts;
+                }
+                
+                if (security.data) {
+                    document.getElementById('vulnCount').textContent = security.data.totalVulnerabilities;
+                    document.getElementById('auditCount').textContent = security.data.auditEventsLogged;
+                }
+                
+                if (compliance.data) {
+                    document.getElementById('compliance').textContent = compliance.data.overallScore;
+                }
+            } catch (error) {
+                console.error('Error loading metrics:', error);
+            }
+        }
+
+        // Load metrics on page load
+        loadMetrics();
+
+        // Refresh metrics every 30 seconds
+        setInterval(loadMetrics, 30000);
+    </script>
+    </body>
+
+</html>

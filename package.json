@@ -1,0 +1,43 @@
+{
+  "name": "repo-fixer-agent",
+  "version": "2.0.0",
+  "description": "Repository security scanner & fixer — CLI + Web dashboard",
+  "main": "agent.js",
+  "bin": {
+    "repo-fixer-agent": "./agent.js"
+  },
+  "scripts": {
+    "start": "node agent.js serve --port 3500",
+    "stop": "kill $(lsof -t -i:3500) 2>/dev/null || echo 'No server running'",
+    "restart": "npm run stop && npm start",
+    "serve": "node agent.js serve --port 3500",
+    "dev": "npx nodemon agent.js serve --port 3500",
+    "scan": "node agent.js scan",
+    "fix": "node agent.js fix",
+    "test": "node --test",
+    "clean": "rm -rf reports/*.json node_modules/.cache",
+    "clean:reports": "rm -rf reports/*.json",
+    "clean:all": "rm -rf reports/*.json node_modules package-lock.json",
+    "reset": "npm run clean:all && npm install",
+    "help": "node agent.js --help",
+    "version": "node agent.js --version",
+    "lint": "npx eslint .",
+    "check": "node agent.js scan ."
+  },
+  "keywords": [
+    "security",
+    "audit",
+    "npm",
+    "vulnerabilities",
+    "scanner",
+    "fixer"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "cli-table3": "^0.6.5",
+    "ejs": "^3.1.10",
+    "express": "^4.21.2"
+  }
+}

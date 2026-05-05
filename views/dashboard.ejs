@@ -1,0 +1,1600 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>repo-fixer-agent — Dashboard</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <link rel="stylesheet" href="/css/dashboard-v3.css">
+    <link rel="stylesheet" href="/css/mobile.css">
+    <script src="/js/mobile.js" defer></script>
+    <script>
+    (function () {
+      const t = localStorage.getItem('theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
+  </head>
+
+  <body>
+    <!-- ============================================================ -->
+    <!--  GLOBAL AGENT STATUS BANNER                                    -->
+    <!-- ============================================================ -->
+    <div id="globalAgentBanner" class="global-agent-banner">
+      <div class="gab-pulse"></div>
+      <div class="gab-text">
+        <span>🤖 Agent is <strong id="gabStatus">running</strong></span>
+        <span class="gab-step" id="gabStep"></span>
+      </div>
+      <a href="#" class="gab-link" id="gabLink">View Progress →</a>
+    </div>
+
+    <!-- ============================================================ -->
+    <!--  IMMERSIVE SCAN OVERLAY                                        -->
+    <!-- ============================================================ -->
+    <div id="scanOverlay" class="scan-overlay hidden">
+      <div class="scan-overlay-bg">
+        <div class="scan-particles" id="scanParticles"></div>
+      </div>
+      <div class="scan-overlay-content">
+        <!-- Central orb -->
+        <div class="scan-orb">
+          <div class="scan-orb-ring scan-orb-ring-1"></div>
+          <div class="scan-orb-ring scan-orb-ring-2"></div>
+          <div class="scan-orb-ring scan-orb-ring-3"></div>
+          <div class="scan-orb-core">
+            <span class="scan-orb-icon" id="scanOrbIcon">🔍</span>
+          </div>
+        </div>
+
+        <h2 class="scan-overlay-title" id="scanOverlayTitle">Scanning Repository</h2>
+        <p class="scan-overlay-sub" id="scanOverlaySub">Analyzing dependencies & security posture</p>
+
+        <!-- Pipeline visualization -->
+        <div class="scan-pipeline">
+          <div class="scan-pipe-step" id="pipe-validate" data-label="Validate">
+            <div class="scan-pipe-node">
+              <span class="scan-pipe-icon">📋</span>
+            </div>
+            <span class="scan-pipe-label">Validate</span>
+          </div>
+          <div class="scan-pipe-connector">
+            <div class="scan-pipe-line"></div>
+          </div>
+          <div class="scan-pipe-step" id="pipe-deps" data-label="Dependencies">
+            <div class="scan-pipe-node">
+              <span class="scan-pipe-icon">📦</span>
+            </div>
+            <span class="scan-pipe-label">Dependencies</span>
+          </div>
+          <div class="scan-pipe-connector">
+            <div class="scan-pipe-line"></div>
+          </div>
+          <div class="scan-pipe-step" id="pipe-audit" data-label="Security Audit">
+            <div class="scan-pipe-node">
+              <span class="scan-pipe-icon">🛡️</span>
+            </div>
+            <span class="scan-pipe-label">Security Audit</span>
+          </div>
+          <div class="scan-pipe-connector">
+            <div class="scan-pipe-line"></div>
+          </div>
+          <div class="scan-pipe-step" id="pipe-outdated" data-label="Outdated Check">
+            <div class="scan-pipe-node">
+              <span class="scan-pipe-icon">📊</span>
+            </div>
+            <span class="scan-pipe-label">Outdated</span>
+          </div>
+          <div class="scan-pipe-connector">
+            <div class="scan-pipe-line"></div>
+          </div>
+          <div class="scan-pipe-step" id="pipe-report" data-label="Report">
+            <div class="scan-pipe-node">
+              <span class="scan-pipe-icon">📄</span>
+            </div>
+            <span class="scan-pipe-label">Report</span>
+          </div>
+        </div>
+
+        <!-- Live log feed -->
+        <div class="scan-live-feed" id="scanLiveFeed">
+          <div class="scan-feed-line scan-feed-dim">Initializing scan engine…</div>
+        </div>
+
+        <!-- Timer -->
+        <div class="scan-timer" id="scanTimer">0s</div>
+      </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!--  FOLDER BROWSER MODAL                                          -->
+    <!-- ============================================================ -->
+    <div id="folderModal" class="modal-backdrop hidden">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>📁 Browse for Project Folder</h3>
+          <button class="modal-close" onclick="closeFolderBrowser()">×</button>
+        </div>
+        <div class="modal-breadcrumb" id="modalBreadcrumb">
+          <span id="currentPathDisplay">/</span>
+          <span class="current-path-badge hidden" id="pkgBadge">📦 npm project</span>
+        </div>
+        <div class="modal-body" id="modalBody">
+          <div class="browse-loading">Loading…</div>
+        </div>
+        <div class="modal-footer">
+          <span class="selected-path" id="selectedPathDisplay">Select a folder</span>
+          <button class="btn btn-primary btn-sm" id="selectFolderBtn" onclick="selectFolder()">Select</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast container -->
+    <div id="toastContainer" class="toast-container"></div>
+    <!-- Mobile nav backdrop -->
+    <div class="mobile-nav-backdrop" id="mobileNavBackdrop"></div>
+    <!-- Explorer overlay (mobile) -->
+    <div class="explorer-overlay" id="explorerOverlay"></div>
+
+    <!-- ============================================================ -->
+    <!--  TOPBAR                                                        -->
+    <!-- ============================================================ -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="/" class="logo">
+          <span class="logo-icon">🔧</span>
+          <span class="logo-text">repo-fixer-agent</span>
+          <span class="logo-badge">v2.0</span>
+        </a>
+        <div class="topbar-center">
+          <div class="llm-status-pill" id="llmPill" title="AI Engine Status">
+            <span class="llm-dot" id="llmDot"></span>
+            <span id="llmLabel">AI Engine</span>
+          </div>
+        </div>
+        <button class="nav-hamburger" id="navHamburger" aria-label="Toggle menu" aria-expanded="false">
+          <span></span><span></span><span></span>
+        </button>
+        <nav>
+          <button class="explorer-btn" onclick="toggleExplorer()" title="Toggle Explorer" style="font-size:1.1rem;margin-right:4px;">
+            <span id="explorerToggleIcon">📂</span>
+          </button>
+          <a href="/" class="active">Dashboard</a>
+          <a href="/settings">Settings</a>
+          <a href="/api">API</a>
+          <div class="theme-toggle" onclick="toggleTheme()">
+            <span class="theme-icon" id="themeIcon">🌙</span>
+            <div class="theme-switch"></div>
+            <span class="theme-toggle-label" id="themeLabel">Dark</span>
+          </div>
+        </nav>
+      </div>
+    </header>
+
+    <!-- ============================================================ -->
+    <!--  APP SHELL                                                      -->
+    <!-- ============================================================ -->
+    <div class="app-shell">
+      <!-- Explorer Sidebar -->
+      <aside class="explorer" id="explorerSidebar">
+        <div class="explorer-header">
+          <h3>
+            🗂️ Projects
+            <% if (projects.length> 0) { %>
+              <span class="explorer-count"><%= projects.length %></span>
+              <% } %>
+          </h3>
+          <div class="explorer-actions">
+            <button class="explorer-btn" onclick="document.getElementById('targetPathInput').focus(); document.getElementById('targetPathInput').scrollIntoView({behavior:'smooth'})"
+              title="New Scan">➕</button>
+            <button class="explorer-btn" onclick="toggleExplorer()" title="Collapse">✕</button>
+          </div>
+        </div>
+        <div class="explorer-body" id="explorerBody">
+          <% if (projects.length===0) { %>
+            <div class="explorer-empty">
+              <span class="explorer-empty-icon">📭</span>
+              <p>No projects yet</p>
+              <p style="font-size:0.78rem;">Run your first scan to start tracking.</p>
+            </div>
+            <% } else { %>
+              <% for (const proj of projects) { %>
+                <div class="project-item <%= latest && latest.target.path === proj.path ? 'active' : '' %>" onclick="window.location='/scan/<%= proj.latestScan.id %>'" title="<%= proj.path %>">
+                  <div class="project-grade" style="background: <%= proj.color %>20; color: <%= proj.color %>; border-color: <%= proj.color %>">
+                    <%= proj.grade %>
+                  </div>
+                  <div class="project-info">
+                    <span class="project-name"><%= proj.packageName %></span>
+                    <span class="project-path"><%= proj.path %></span>
+                    <div class="project-meta">
+                      <span class="project-meta-tag">📋 <%= proj.scanCount %> scan<%= proj.scanCount > 1 ? 's' : '' %></span>
+                      <% if (proj.totalVulns> 0) { %>
+                        <span class="project-meta-tag vulns">🛡️ <%= proj.totalVulns %> vuln<%= proj.totalVulns > 1 ? 's' : '' %></span>
+                        <% } else { %>
+                          <span class="project-meta-tag clean">✅ Clean</span>
+                          <% } %>
+                    </div>
+                  </div>
+                  <div class="project-actions">
+                    <form method="POST" action="/scan" class="inline-form" onsubmit="event.stopPropagation(); showScanOverlay('Re-scanning <%= proj.packageName %>…')">
+                      <input type="hidden" name="targetPath" value="<%= proj.path %>" />
+                      <button type="submit" class="project-action-btn" title="Re-scan" onclick="event.stopPropagation()">↻</button>
+                    </form>
+                    <button class="project-action-btn" title="View Latest" onclick="event.stopPropagation(); window.location='/scan/<%= proj.latestScan.id %>'">👁️</button>
+                    <button class="project-action-btn project-action-danger" title="Delete Project" onclick="event.stopPropagation(); deleteProject('<%= proj.path.replace(/'/g, " \\'") %>', '<%=
+                        proj.packageName %>')">🗑️</button>
+                  </div>
+                </div>
+                <% } %>
+                  <% } %>
+        </div>
+      </aside>
+
+      <button class="explorer-toggle" id="explorerReopen" onclick="toggleExplorer()" title="Open Explorer">
+        📂
+      </button>
+
+      <!-- ============================================================ -->
+      <!--  MAIN CONTENT                                                  -->
+      <!-- ============================================================ -->
+      <div class="app-main">
+        <main class="container">
+
+          <% if (typeof error !=='undefined' && error) { %>
+            <div class="alert alert-error alert-dismissible">
+              <span class="alert-icon">⚠️</span><span><%= error %></span>
+              <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+            </div>
+            <% } %>
+              <% if (typeof success !=='undefined' && success) { %>
+                <div class="alert alert-success alert-dismissible">
+                  <span class="alert-icon">✅</span><span><%= success %></span>
+                  <button class="alert-close" onclick="this.parentElement.remove()">×</button>
+                </div>
+                <% } %>
+
+                  <!-- ═══════════════════════════════════════════════════════ -->
+                  <!-- ZONE 1: Command Bar                                      -->
+                  <!-- ═══════════════════════════════════════════════════════ -->
+                  <section class="cmd-bar">
+                    <form method="POST" action="/scan" class="cmd-form" id="scanForm" onsubmit="showScanOverlay('Scanning repository…')">
+                      <div class="cmd-inner">
+                        <span class="cmd-label">🔍 New Scan</span>
+                        <div class="cmd-row">
+                          <div class="input-wrapper">
+                            <span class="input-icon">📁</span>
+                            <input type="text" name="targetPath" id="targetPathInput" placeholder="/home/user/my-project" required class="input" autocomplete="off" />
+                          </div>
+                          <button type="button" class="btn-browse" onclick="openFolderBrowser()">📂 Browse</button>
+                          <button type="submit" class="btn btn-primary btn-scan"><span class="btn-icon">🔍</span> Scan</button>
+                        </div>
+                      </div>
+                    </form>
+                  </section>
+
+                  <!-- ═══════════════════════════════════════════════════════ -->
+                  <!-- EMPTY STATE                                               -->
+                  <!-- ═══════════════════════════════════════════════════════ -->
+                  <% if (!latest) { %>
+                    <section class="welcome-section">
+                      <div class="welcome-visual">
+                        <div class="welcome-orb">
+                          <div class="welcome-ring welcome-ring-1"></div>
+                          <div class="welcome-ring welcome-ring-2"></div>
+                          <div class="welcome-core">🛡️</div>
+                        </div>
+                      </div>
+                      <h2>Enterprise Security Command Center</h2>
+                      <p class="dim">AI-powered npm dependency scanner with OWASP, CVSS, and compliance analysis</p>
+                      <div class="welcome-features">
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(239,68,68,.1);color:#ef4444">🛡️</div>
+                          <h4>OWASP Top 10</h4>
+                          <p>Map CVEs to OWASP categories automatically from CWE data</p>
+                        </div>
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(59,130,246,.1);color:#3b82f6">📊</div>
+                          <h4>CVSS Risk Profile</h4>
+                          <p>Attack vector analysis — network exploitability, auth requirements</p>
+                        </div>
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(139,92,246,.1);color:#8b5cf6">📋</div>
+                          <h4>Compliance Posture</h4>
+                          <p>PCI-DSS, SOC 2, NIST CSF 2.0, ISO 27001 control mapping</p>
+                        </div>
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(34,197,94,.1);color:#22c55e">🤖</div>
+                          <h4>AI Agent</h4>
+                          <p>ReAct loop: Scan → Observe → Think → Act → Learn</p>
+                        </div>
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(234,179,8,.1);color:#eab308">🔗</div>
+                          <h4>Supply Chain Risk</h4>
+                          <p>Direct vs transitive analysis with blast radius scoring</p>
+                        </div>
+                        <div class="welcome-feature">
+                          <div class="wf-icon" style="background:rgba(249,115,22,.1);color:#f97316">📜</div>
+                          <h4>License Audit</h4>
+                          <p>Detect copyleft and unknown license risks in your deps</p>
+                        </div>
+                      </div>
+                    </section>
+                    <% } %>
+
+                      <!-- ═══════════════════════════════════════════════════════ -->
+                      <!-- ZONE 2: Portfolio Overview (multi-project)               -->
+                      <!-- ═══════════════════════════════════════════════════════ -->
+                      <% if (projects.length> 1) { %>
+                        <% const totalPortfolioVulns=projects.reduce((s, p)=> s + (p.totalVulns || 0), 0);
+                          const atRiskProjects = projects.filter(p => p.grade === 'F' || p.grade === 'D').length;
+                          const cleanProjects = projects.filter(p => p.totalVulns === 0).length;
+                          %>
+                          <section class="portfolio-section">
+                            <div class="section-header">
+                              <div class="section-header-left">
+                                <h2>📊 Portfolio Overview</h2>
+                                <span class="section-sub"><%= projects.length %> projects monitored</span>
+                              </div>
+                            </div>
+                            <div class="portfolio-stats-bar">
+                              <div class="pstat"><span class="pstat-val"><%= projects.length %></span><span class="pstat-lbl">Projects</span></div>
+                              <div class="pstat <%= totalPortfolioVulns > 0 ? 'pstat-danger' : 'pstat-ok' %>">
+                                <span class="pstat-val"><%= totalPortfolioVulns %></span><span class="pstat-lbl">Total Vulns</span></div>
+                              <div class="pstat <%= atRiskProjects > 0 ? 'pstat-warn' : 'pstat-ok' %>">
+                                <span class="pstat-val"><%= atRiskProjects %></span><span class="pstat-lbl">Needs Attention</span></div>
+                              <div class="pstat pstat-ok"><span class="pstat-val"><%= cleanProjects %></span><span class="pstat-lbl">Clean</span></div>
+                            </div>
+                            <div class="portfolio-grid">
+                              <% for (const proj of projects) { %>
+                                <% const trend=proj.scans.length>= 2 ? (proj.scans[0].value - proj.scans[1].value) : 0;
+                                  const trendIcon = trend > 0 ? '↑' : trend < 0 ? '↓' : '→' ; const trendClass=trend> 0 ? 'trend-up' : trend < 0 ? 'trend-down' : 'trend-flat' ; %>
+                                      <div class="proj-card" onclick="window.location='/scan/<%= proj.latestScan.id %>'" title="<%= proj.path %>">
+                                        <div class="proj-card-top">
+                                          <div class="proj-grade-badge" style="background:<%= proj.color %>22;color:<%= proj.color %>;border-color:<%= proj.color %>55">
+                                            <%= proj.grade %>
+                                          </div>
+                                          <div class="proj-trend <%= trendClass %>">
+                                            <%= trendIcon %>
+                                              <% if (Math.abs(trend)> 0) { %> <%= Math.abs(trend) %>pt<% } %>
+                                          </div>
+                                        </div>
+                                        <div class="proj-name">
+                                          <%= proj.packageName %>
+                                        </div>
+                                        <div class="proj-path-short dim">
+                                          <%= proj.path.split('/').slice(-2).join('/') %>
+                                        </div>
+                                        <div class="proj-vuln-row">
+                                          <% if (proj.totalVulns> 0) { %><span class="proj-vuln-badge">⚠ <%= proj.totalVulns %> vulns</span>
+                                            <% } else { %><span class="proj-clean-badge">✓ Clean</span>
+                                              <% } %>
+                                                <span class="proj-scans-count dim"><%= proj.scanCount %> scan<%= proj.scanCount > 1 ? 's' : '' %></span>
+                                        </div>
+                                        <div class="proj-card-footer">
+                                          <form method="POST" action="/scan" class="inline-form" onsubmit="event.stopPropagation(); showScanOverlay('Re-scanning…')">
+                                            <input type="hidden" name="targetPath" value="<%= proj.path %>" />
+                                            <button type="submit" class="btn btn-xs btn-outline" onclick="event.stopPropagation()">↻ Scan</button>
+                                          </form>
+                                          <button class="btn btn-xs btn-outline" onclick="event.stopPropagation(); window.location='/scan/<%= proj.latestScan.id %>'">View →</button>
+                                          <button class="btn btn-xs btn-outline-danger" onclick="event.stopPropagation(); deleteProject('<%= proj.path.replace(/'/g, " \\'") %>', '<%= proj.packageName
+                                              %>')" title="Delete">🗑</button>
+                                        </div>
+                                      </div>
+                                      <% } %>
+                            </div>
+                          </section>
+                          <% } %>
+
+                            <% if (latest && latest.score) { %>
+
+                              <!-- ═══════════════════════════════════════════════════════ -->
+                              <!-- ZONE 3a: Security Intelligence — Score + Actions         -->
+                              <!-- ═══════════════════════════════════════════════════════ -->
+                              <div class="intel-row">
+                                <!-- Score Orb + Package Info -->
+                                <section class="intel-score-card">
+                                  <div class="intel-score-orb" style="--score-color: <%= latest.score.color %>">
+                                    <svg viewBox="0 0 120 120" class="score-svg-ring">
+                                      <circle cx="60" cy="60" r="52" class="score-track-ring" />
+                                      <circle cx="60" cy="60" r="52" class="score-fill-ring" stroke="<%= latest.score.color %>"
+                                        stroke-dasharray="<%= Math.round(2 * Math.PI * 52 * Math.min(latest.score.value,100) / 100) %> 327" />
+                                    </svg>
+                                    <div class="intel-score-inner">
+                                      <span class="intel-grade" style="color:<%= latest.score.color %>"><%= latest.score.grade %></span>
+                                      <span class="intel-score-num"><%= latest.score.value %>/100</span>
+                                    </div>
+                                  </div>
+                                  <div class="intel-pkg-info">
+                                    <div class="intel-status-tag" style="color:<%= latest.score.color %>">
+                                      <span class="status-dot" style="background:<%= latest.score.color %>"></span>
+                                      <%= latest.score.label %>
+                                    </div>
+                                    <h1 class="intel-pkg-name">
+                                      <%= latest.target.packageName %>
+                                    </h1>
+                                    <p class="intel-pkg-meta">v<%= latest.target.packageVersion %> · <%= new Date(latest.timestamp).toLocaleDateString() %>
+                                    </p>
+                                    <p class="intel-pkg-path dim" title="<%= latest.target.path %>">📁 <%= latest.target.path %>
+                                    </p>
+                                    <div class="intel-quick-actions">
+                                      <a href="/scan/<%= latest.id %>" class="btn btn-primary btn-sm">View Full Report →</a>
+                                      <form method="POST" action="/scan" class="inline-form" onsubmit="showScanOverlay('Re-scanning…')">
+                                        <input type="hidden" name="targetPath" value="<%= latest.target.path %>" />
+                                        <button type="submit" class="btn btn-outline btn-sm">↻ Re-scan</button>
+                                      </form>
+                                    </div>
+                                  </div>
+                                </section>
+
+                                <!-- Severity Breakdown -->
+                                <section class="intel-sev-card">
+                                  <div class="intel-card-title">Severity Breakdown</div>
+                                  <% if (!latest.audit.error) { %>
+                                    <div class="sev-grid-new">
+                                      <div class="sev-item-new sev-crit <%= latest.audit.summary.critical > 0 ? 'sev-active' : '' %>">
+                                        <span class="sev-n"><%= latest.audit.summary.critical %></span><span class="sev-l">Critical</span>
+                                      </div>
+                                      <div class="sev-item-new sev-high <%= latest.audit.summary.high > 0 ? 'sev-active' : '' %>">
+                                        <span class="sev-n"><%= latest.audit.summary.high %></span><span class="sev-l">High</span>
+                                      </div>
+                                      <div class="sev-item-new sev-mod <%= latest.audit.summary.moderate > 0 ? 'sev-active' : '' %>">
+                                        <span class="sev-n"><%= latest.audit.summary.moderate %></span><span class="sev-l">Moderate</span>
+                                      </div>
+                                      <div class="sev-item-new sev-low">
+                                        <span class="sev-n"><%= latest.audit.summary.low %></span><span class="sev-l">Low</span>
+                                      </div>
+                                      <div class="sev-item-new sev-info">
+                                        <span class="sev-n"><%= latest.audit.summary.info %></span><span class="sev-l">Info</span>
+                                      </div>
+                                    </div>
+                                    <div class="intel-fixable-row">
+                                      <div class="intel-fixable-label">
+                                        <span>Auto-fixable</span>
+                                        <span class="intel-fixable-count"><%= latest.score.fixableCount %>/<%= latest.score.totalVulns %></span>
+                                      </div>
+                                      <div class="intel-fixable-track">
+                                        <div class="intel-fixable-fill"
+                                          style="width:<%= latest.score.totalVulns > 0 ? Math.round(latest.score.fixableCount/latest.score.totalVulns*100) : 0 %>%;background:<%= latest.score.color %>">
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <% } else { %>
+                                      <div class="alert alert-error" style="margin-top:8px;font-size:0.82rem;">
+                                        <%= latest.audit.error %>
+                                      </div>
+                                      <% } %>
+                                        <div class="intel-dep-meta">
+                                          <span>📦 <%= latest.target.dependencies %> prod</span>
+                                          <span>🔧 <%= latest.target.devDependencies %> dev</span>
+                                          <% if (latest.audit.dependencies && latest.audit.dependencies.total) { %>
+                                            <span>🌐 <%= latest.audit.dependencies.total %> resolved</span>
+                                            <% } %>
+                                        </div>
+                                </section>
+
+                                <!-- Immediate Next Steps -->
+                                <section class="intel-nextsteps-card">
+                                  <div class="intel-card-title">🎯 Immediate Actions</div>
+                                  <div class="nextsteps-list">
+                                    <% let stepNum=1; %>
+                                      <% if (!latest.audit.error && latest.audit.summary.total> 0) { %>
+                                        <div class="nextstep-item nextstep-urgent">
+                                          <div class="nextstep-num">
+                                            <%= stepNum++ %>
+                                          </div>
+                                          <div class="nextstep-content">
+                                            <div class="nextstep-title">Fix Vulnerabilities</div>
+                                            <div class="nextstep-desc">
+                                              <% if (latest.audit.summary.critical> 0) { %><span class="badge-critical"><%= latest.audit.summary.critical %>C</span>
+                                                <% } %>
+                                                  <% if (latest.audit.summary.high> 0) { %><span class="badge-high"><%= latest.audit.summary.high %>H</span>
+                                                    <% } %>
+                                                      · <%= latest.score.fixableCount %> auto-fixable
+                                            </div>
+                                            <div class="nextstep-btns">
+                                              <a href="/scan/<%= latest.id %>" class="btn btn-success btn-xs">🔧 Fix Now</a>
+                                              <a href="/scan/<%= latest.id %>" class="btn btn-accent btn-xs">🤖 AI Agent</a>
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <% } else if (!latest.audit.error) { %>
+                                          <div class="nextstep-item nextstep-done">
+                                            <div class="nextstep-num nextstep-num-done">✓</div>
+                                            <div class="nextstep-content">
+                                              <div class="nextstep-title">No Vulnerabilities</div>
+                                              <div class="nextstep-desc">Zero known security issues 🎉</div>
+                                            </div>
+                                          </div>
+                                          <% } %>
+                                            <% if (latest.outdated && latest.outdated.packages && latest.outdated.packages.length> 0) { %>
+                                              <% const majorOdCount=latest.outdated.packages.filter(p=> {
+                                                const lM = (p.latest||'').split('.')[0]; const cM = (p.current||'').split('.')[0];
+                                                return lM && cM && lM !== cM;
+                                                }).length;
+                                                %>
+                                                <div class="nextstep-item nextstep-warn">
+                                                  <div class="nextstep-num">
+                                                    <%= stepNum++ %>
+                                                  </div>
+                                                  <div class="nextstep-content">
+                                                    <div class="nextstep-title">Update Packages</div>
+                                                    <div class="nextstep-desc">
+                                                      <%= latest.outdated.packages.length %> outdated<% if (majorOdCount> 0) { %> · <span class="badge-high"><%= majorOdCount %> major</span>
+                                                          <% } %>
+                                                    </div>
+                                                    <div class="nextstep-btns">
+                                                      <a href="/scan/<%= latest.id %>#outdated-section" class="btn btn-outline btn-xs">📦 View All</a>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                                <% } %>
+                                                  <div class="nextstep-item">
+                                                    <div class="nextstep-num">
+                                                      <%= stepNum++ %>
+                                                    </div>
+                                                    <div class="nextstep-content">
+                                                      <div class="nextstep-title">Re-scan to Verify</div>
+                                                      <div class="nextstep-desc">Confirm improvements and update score</div>
+                                                      <div class="nextstep-btns">
+                                                        <form method="POST" action="/scan" class="inline-form" onsubmit="showScanOverlay('Re-scanning…')">
+                                                          <input type="hidden" name="targetPath" value="<%= latest.target.path %>" />
+                                                          <button type="submit" class="btn btn-outline btn-xs">↻ Re-scan</button>
+                                                        </form>
+                                                      </div>
+                                                    </div>
+                                                  </div>
+                                  </div>
+                                </section>
+                              </div>
+
+                              <!-- ═══════════════════════════════════════════════════════ -->
+                              <!-- ZONE 3b: OWASP Top 10 Impact                            -->
+                              <!-- ═══════════════════════════════════════════════════════ -->
+                              <% if (latest.owasp && latest.owasp.length> 0) { %>
+                                <% const affectedOwasp=latest.owasp.filter(o=> o.affected); %>
+                                  <section class="owasp-section">
+                                    <div class="section-header">
+                                      <div class="section-header-left">
+                                        <h2>🛡️ OWASP Top 10 Impact <span class="owasp-year-badge">2021</span></h2>
+                                        <span class="section-sub">
+                  <% if (affectedOwasp.length === 0) { %>
+                    ✅ No OWASP categories affected
+                  <% } else { %>
+                    <span style="color:var(--critical)"><strong><%= affectedOwasp.length %></strong> of 10 categories affected</span>
+                                        <% } %>
+                                          </span>
+                                      </div>
+                                    </div>
+                                    <div class="owasp-grid">
+                                      <% for (const cat of latest.owasp) { %>
+                                        <div class="owasp-cell <%= cat.affected ? 'owasp-hit' : 'owasp-clear' %>"
+                                          title="<%= cat.name %><% if(cat.affected){ %> — <%= cat.count %> issue<%= cat.count>1?'s':'' %><% } %>">
+                                          <div class="owasp-cell-top">
+                                            <span class="owasp-id" style="color:<%= cat.affected ? cat.color : 'var(--text-dim)' %>"><%= cat.id %></span>
+                                            <span class="owasp-icon"><%= cat.icon %></span>
+                                          </div>
+                                          <div class="owasp-name">
+                                            <%= cat.name %>
+                                          </div>
+                                          <% if (cat.affected) { %>
+                                            <div class="owasp-sevs">
+                                              <% if (cat.critical> 0) { %><span class="osev osev-c" title="Critical"><%= cat.critical %></span>
+                                                <% } %>
+                                                  <% if (cat.high> 0) { %><span class="osev osev-h" title="High"><%= cat.high %></span>
+                                                    <% } %>
+                                                      <% if (cat.moderate> 0) { %><span class="osev osev-m" title="Moderate"><%= cat.moderate %></span>
+                                                        <% } %>
+                                                          <% if (cat.low> 0) { %><span class="osev osev-l" title="Low"><%= cat.low %></span>
+                                                            <% } %>
+                                            </div>
+                                            <div class="owasp-pkgs dim">
+                                              <%= cat.packages.slice(0,2).join(', ') %><% if(cat.packages.length>2){ %> +<%= cat.packages.length-2 %><% } %></div>
+                <% } else { %>
+                <div class="owasp-clear-label">✓ Clear</div>
+                <% } %>
+              </div>
+              <% } %>
+            </div>
+          </section>
+          <% } %>
+
+          <!-- ═══════════════════════════════════════════════════════ -->
+          <!-- ZONE 3c: CVSS + Supply Chain + License                  -->
+          <!-- ═══════════════════════════════════════════════════════ -->
+          <div class="risk-row">
+
+            <!-- CVSS Risk Profile -->
+            <% if (latest.riskMatrix && latest.riskMatrix.totalWithCvss > 0) { %>
+            <section class="risk-card cvss-card">
+              <div class="intel-card-title">📊 CVSS Risk Profile</div>
+              <div class="cvss-summary-row">
+                <div class="cvss-stat"><span class="cvss-stat-val"><%= latest.riskMatrix.avgScore %></span><span class="cvss-stat-lbl">Avg Score</span></div>
+                <div class="cvss-stat <%= latest.riskMatrix.maxScore >= 9 ? ' cvss-stat-critical' : latest.riskMatrix.maxScore>= 7 ? 'cvss-stat-danger' : '' %>">
+                                                <span class="cvss-stat-val"><%= latest.riskMatrix.maxScore %></span><span class="cvss-stat-lbl">Max Score</span>
+                                            </div>
+                                            <div class="cvss-stat <%= latest.riskMatrix.networkExploitable > 0 ? 'cvss-stat-danger' : '' %>">
+                                              <span class="cvss-stat-val"><%= latest.riskMatrix.networkExploitable %></span><span class="cvss-stat-lbl">Net/No-Auth</span>
+                                            </div>
+                                        </div>
+                                        <div class="cvss-vector-section">
+                                          <div class="cvss-section-lbl">Attack Vector Distribution</div>
+                                          <% const cvssT=latest.riskMatrix.totalWithCvss; %>
+                                            <% const cvssVectors=[ { lbl:'Network', val:latest.riskMatrix.byVector.network, cls:'danger' }, { lbl:'Adjacent', val:latest.riskMatrix.byVector.adjacent,
+                                              cls:'warn' }, { lbl:'Local', val:latest.riskMatrix.byVector.local, cls:'low' }, { lbl:'Physical', val:latest.riskMatrix.byVector.physical, cls:'info' },
+                                              ]; %>
+                                              <% for (const vec of cvssVectors) { %>
+                                                <% if (vec.val> 0) { %>
+                                                  <div class="cvss-bar-row">
+                                                    <span class="cvss-bar-lbl"><%= vec.lbl %></span>
+                                                    <div class="cvss-bar-track">
+                                                      <div class="cvss-bar-fill cvss-fill-<%= vec.cls %>" style="width:<%= Math.round(vec.val/cvssT*100) %>%"></div>
+                                                    </div>
+                                                    <span class="cvss-bar-count"><%= vec.val %></span>
+                                                  </div>
+                                                  <% } %>
+                                                    <% } %>
+                                        </div>
+                                        <div class="cvss-exploit-grid">
+                                          <div class="cvss-exploit-item <%= latest.riskMatrix.noAuthRequired > 0 ? 'exploit-danger' : 'exploit-ok' %>">
+                                            <span class="exploit-val"><%= latest.riskMatrix.noAuthRequired %></span>
+                                            <span class="exploit-lbl">No Auth Required</span>
+                                          </div>
+                                          <div class="cvss-exploit-item <%= latest.riskMatrix.noUserInteraction > 0 ? 'exploit-warn' : 'exploit-ok' %>">
+                                            <span class="exploit-val"><%= latest.riskMatrix.noUserInteraction %></span>
+                                            <span class="exploit-lbl">No User Interaction</span>
+                                          </div>
+                                        </div>
+                                  </section>
+                                  <% } %>
+
+                                    <!-- Supply Chain Risk -->
+                                    <% if (latest.supplyChain) { %>
+                                      <section class="risk-card supplychain-card">
+                                        <div class="intel-card-title">🔗 Supply Chain Risk</div>
+                                        <div class="sc-split">
+                                          <div class="sc-half sc-direct">
+                                            <span class="sc-count"><%= latest.supplyChain.directCount %></span>
+                                            <span class="sc-lbl">Direct</span>
+                                            <span class="sc-pct dim"><%= latest.supplyChain.directPct %>%</span>
+                                          </div>
+                                          <div class="sc-divider"></div>
+                                          <div class="sc-half sc-transitive">
+                                            <span class="sc-count"><%= latest.supplyChain.transitiveCount %></span>
+                                            <span class="sc-lbl">Transitive</span>
+                                            <span class="sc-pct dim"><%= 100 - latest.supplyChain.directPct %>%</span>
+                                          </div>
+                                        </div>
+                                        <% if (latest.supplyChain.criticalTransitive> 0) { %>
+                                          <div class="sc-warning">⚠ <%= latest.supplyChain.criticalTransitive %> critical/high transitive — may need npm overrides</div>
+                                          <% } %>
+                                            <% if (latest.supplyChain.topRiskPackages && latest.supplyChain.topRiskPackages.length> 0) { %>
+                                              <div class="sc-top-risk">
+                                                <div class="sc-top-lbl dim">Highest Blast Radius</div>
+                                                <% for (const pkg of latest.supplyChain.topRiskPackages.slice(0, 3)) { %>
+                                                  <div class="sc-risk-item">
+                                                    <span class="badge badge-<%= pkg.severity %>" style="font-size:0.65rem;padding:1px 5px"><%= pkg.severity.substring(0,1).toUpperCase() %></span>
+                                                    <span class="sc-risk-name"><%= pkg.name %></span>
+                                                    <span class="sc-risk-affects dim"><%= pkg.affects > 0 ? 'affects ' + pkg.affects : 'direct' %></span>
+                                                  </div>
+                                                  <% } %>
+                                              </div>
+                                              <% } %>
+                                                <div class="sc-dep-stats">
+                                                  <span>📦 <%= latest.supplyChain.prodDependencies %> prod</span>
+                                                  <span>🔧 <%= latest.supplyChain.devDependencies %> dev</span>
+                                                  <% if (latest.supplyChain.totalDependencies> 0) { %><span>🌐 <%= latest.supplyChain.totalDependencies %> total</span>
+                                                    <% } %>
+                                                </div>
+                                      </section>
+                                      <% } %>
+
+                                        <!-- License Health -->
+                                        <% if (latest.licenses && latest.licenses.success) { %>
+                                          <section class="risk-card license-card">
+                                            <div class="intel-card-title">📜 License Health</div>
+                                            <div class="lic-grid">
+                                              <div class="lic-item lic-ok">
+                                                <span class="lic-count"><%= latest.licenses.permissive %></span>
+                                                <span class="lic-lbl">Permissive</span>
+                                                <span class="lic-hint dim">MIT, ISC, Apache…</span>
+                                              </div>
+                                              <div class="lic-item <%= latest.licenses.copyleft > 0 ? 'lic-danger' : 'lic-clear' %>">
+                                                <span class="lic-count"><%= latest.licenses.copyleft %></span>
+                                                <span class="lic-lbl">Copyleft</span>
+                                                <span class="lic-hint dim">GPL, LGPL…</span>
+                                              </div>
+                                              <div class="lic-item <%= latest.licenses.unknown > 2 ? 'lic-warn' : 'lic-clear' %>">
+                                                <span class="lic-count"><%= latest.licenses.unknown %></span>
+                                                <span class="lic-lbl">Unknown</span>
+                                                <span class="lic-hint dim">Review needed</span>
+                                              </div>
+                                            </div>
+                                            <% if (latest.licenses.copyleftPackages && latest.licenses.copyleftPackages.length> 0) { %>
+                                              <div class="lic-alert">⚠ Copyleft: <%= latest.licenses.copyleftPackages.slice(0,3).map(p=> p.name + ' (' + p.license + ')').join(', ') %><%
+                                                    if(latest.licenses.copyleftPackages.length>3){%> +<%= latest.licenses.copyleftPackages.length-3 %> more<%}%>
+                                              </div>
+                                              <% } else { %>
+                                                <div class="lic-ok-msg">✓ No copyleft licenses detected</div>
+                                                <% } %>
+                                                  <div class="lic-total dim" style="margin-top:8px;font-size:0.78rem">
+                                                    <%= latest.licenses.total %> direct dependencies audited
+                                                  </div>
+                                          </section>
+                                          <% } %>
+
+      </div><!-- /risk-row -->
+
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <!-- ZONE 4: Outdated Packages Summary                        -->
+      <!-- ═══════════════════════════════════════════════════════ -->
+      <% if (latest.outdated && latest.outdated.success && latest.outdated.packages && latest.outdated.packages.length> 0) { %>
+        <% const odMajor=latest.outdated.packages.filter(p=> {
+          const lM = (p.latest||'').split('.')[0]; const cM = (p.current||'').split('.')[0];
+          return lM && cM && lM !== cM;
+          });
+          %>
+          <section class="outdated-section">
+            <div class="section-header">
+              <div class="section-header-left">
+                <h2>📦 Outdated Packages (<%= latest.outdated.packages.length %>)</h2>
+                <span class="section-sub">
+                  <% if (odMajor.length > 0) { %><span style="color:var(--high)"><strong><%= odMajor.length %></strong> major version gaps</span> · <% } %>
+                  <%= latest.outdated.packages.length - odMajor.length %> minor/patch
+                    </span>
+              </div>
+              <a href="/scan/<%= latest.id %>#outdated-section" class="btn btn-outline btn-sm">View All in Report →</a>
+            </div>
+            <div class="table-wrapper">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Package</th>
+                    <th>Current</th>
+                    <th>Wanted</th>
+                    <th>Latest</th>
+                    <th>Type</th>
+                    <th>Gap</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% for (const pkg of latest.outdated.packages.slice(0, 7)) { %>
+                    <% const pkgLM=(pkg.latest||'').split('.')[0]; const pkgCM=(pkg.current||'').split('.')[0]; const isMaj=pkgLM && pkgCM && pkgLM !==pkgCM; %>
+                      <tr>
+                        <td class="pkg-name">
+                          <%= pkg.name %>
+                        </td>
+                        <td class="text-critical">
+                          <%= pkg.current %>
+                        </td>
+                        <td class="text-moderate">
+                          <%= pkg.wanted %>
+                        </td>
+                        <td class="<%= isMaj ? 'text-high' : 'text-low' %>">
+                          <%= pkg.latest %>
+                        </td>
+                        <td class="dim">
+                          <%= pkg.type %>
+                        </td>
+                        <td>
+                          <% if (isMaj) { %><span class="badge badge-warning">major</span>
+                            <% } else { %><span class="dim" style="font-size:0.75rem">patch</span>
+                              <% } %>
+                        </td>
+                      </tr>
+                      <% } %>
+                </tbody>
+              </table>
+              <% if (latest.outdated.packages.length> 7) { %>
+                <div style="text-align:center;padding:10px;">
+                  <a href="/scan/<%= latest.id %>#outdated-section" class="dim" style="font-size:0.82rem">+ <%= latest.outdated.packages.length - 7 %> more packages in full report →</a></div>
+                <% } %>
+            </div>
+          </section>
+          <% } %>
+
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <!-- ZONE 5: Compliance Posture                               -->
+            <!-- ═══════════════════════════════════════════════════════ -->
+            <% if (latest.compliance && latest.compliance.length> 0) { %>
+              <section class="compliance-section">
+                <div class="section-header">
+                  <div class="section-header-left">
+                    <h2>📋 Compliance Posture</h2>
+                    <span class="section-sub">Control impact based on current vulnerability profile · Click a card to explore</span>
+                  </div>
+                </div>
+                <div class="compliance-grid">
+                  <% for (const fw of latest.compliance) { %>
+                    <div class="compliance-card compliance-<%= fw.riskLevel %>">
+                      <div class="compliance-top">
+                        <div class="compliance-fw-info">
+                          <span class="compliance-fw-icon"><%= fw.icon %></span>
+                          <span class="compliance-fw-name"><%= fw.name %></span>
+                        </div>
+                        <span class="compliance-status-badge compliance-badge-<%= fw.riskLevel %>">
+                    <%= fw.riskLevel === 'pass' ? '✓ Pass' : fw.riskLevel === 'warn' ? '⚠ Review' : '✗ Attention' %>
+                  </span>
+                      </div>
+                      <div class="compliance-progress-wrap">
+                        <div class="compliance-progress-track">
+                          <div class="compliance-progress-fill"
+                            style="width:<%= fw.totalControls > 0 ? Math.round(fw.passedControls/fw.totalControls*100) : 0 %>%;background:<%= fw.riskLevel==='pass'?'var(--success)':fw.riskLevel==='warn'?'var(--warning)':'var(--critical)' %>">
+                          </div>
+                        </div>
+                        <span class="compliance-progress-txt"><%= fw.passedControls %>/<%= fw.totalControls %> controls</span>
+                      </div>
+                      <% if (fw.affectedControlNames.length> 0) { %>
+                        <div class="compliance-issues-list">
+                          <% for (const ctrl of fw.affectedControlNames.slice(0, 2)) { %>
+                            <div class="compliance-issue-item">⚠ <%= ctrl %>
+                            </div>
+                            <% } %>
+                              <% if (fw.affectedControlNames.length> 2) { %>
+                                <div class="compliance-issue-more">+<%= fw.affectedControlNames.length - 2 %> more controls affected</div>
+                                <% } %>
+                        </div>
+                        <% } else { %>
+                          <div class="compliance-all-clear">✓ All monitored controls passing</div>
+                          <% } %>
+                    </div>
+                    <% } %>
+                </div>
+              </section>
+              <% } %>
+
+                <% } %>
+                  <%# end if latest && latest.score %>
+
+                    <!-- ═══════════════════════════════════════════════════════ -->
+                    <!-- ZONE 6: AI Intelligence Panel                            -->
+                    <!-- ═══════════════════════════════════════════════════════ -->
+                    <section class="ai-intel-section">
+                      <div class="section-header">
+                        <div class="section-header-left">
+                          <h2>🤖 AI Intelligence</h2>
+                          <span class="section-sub">Autonomous agent status, memory, and safety guardrails</span>
+                        </div>
+                      </div>
+                      <div class="ai-intel-grid">
+                        <div class="ai-card" id="aiEngineCard">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">🧠</span>
+                            <span class="ai-card-title">AI Engine</span>
+                            <span class="ai-dot" id="aiEngineDot"></span>
+                          </div>
+                          <div class="ai-card-val" id="aiEngineName">Checking…</div>
+                          <div class="ai-card-sub" id="aiEngineStatus">—</div>
+                          <div class="ai-card-sub dim" id="aiEngineMode"></div>
+                        </div>
+                        <div class="ai-card" id="aiMemCard">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">💾</span>
+                            <span class="ai-card-title">Agent Memory</span>
+                          </div>
+                          <div class="ai-card-val" id="aiMemVal">—</div>
+                          <div class="ai-card-sub" id="aiMemRate">—</div>
+                          <div class="ai-card-sub dim" id="aiMemFailures">—</div>
+                        </div>
+                        <div class="ai-card" id="aiRunCard">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">⚡</span>
+                            <span class="ai-card-title">Last Agent Run</span>
+                          </div>
+                          <div class="ai-card-val" id="aiRunProject">No runs yet</div>
+                          <div class="ai-card-sub" id="aiRunDetail">—</div>
+                          <div class="ai-card-sub dim" id="aiRunStatus">Start an agent run from any scan report</div>
+                        </div>
+                        <div class="ai-card">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">🛡️</span>
+                            <span class="ai-card-title">Safety Guardrails</span>
+                            <span class="ai-dot ai-dot-ok"></span>
+                          </div>
+                          <div class="ai-card-val" style="color:var(--success)">Active</div>
+                          <div class="ai-card-sub">Max 20 tool calls per run</div>
+                          <div class="ai-card-sub dim">Git stash safety · Package block list</div>
+                        </div>
+                        <div class="ai-card">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">🔁</span>
+                            <span class="ai-card-title">ReAct Loop</span>
+                          </div>
+                          <div class="ai-card-val">Observe → Think → Act</div>
+                          <div class="ai-card-sub">LLM selects strategy each iteration</div>
+                          <div class="ai-card-sub dim">Up to 10 iterations · Evaluate & Learn</div>
+                        </div>
+                        <div class="ai-card">
+                          <div class="ai-card-header">
+                            <span class="ai-card-icon">🔧</span>
+                            <span class="ai-card-title">Agent Tools</span>
+                          </div>
+                          <div class="ai-card-val">7 Active Tools</div>
+                          <div class="ai-card-sub">audit · fix · install · override</div>
+                          <div class="ai-card-sub dim">registry · read_pkg · save_memory</div>
+                        </div>
+                      </div>
+                    </section>
+
+                    </main>
+
+                    <!-- ============================================================ -->
+                    <!--  AGENT BOTTOM PANEL (inside app-main, like VS Code terminal) -->
+                    <!-- ============================================================ -->
+                    <div id="agentOverlay" class="agent-panel hidden">
+                      <!-- Drag resize handle -->
+                      <div class="agent-panel-resize" id="agentPanelResize"></div>
+                      <div class="agent-panel-inner">
+                        <!-- Header bar with tabs + controls -->
+                        <div class="agent-panel-header">
+                          <div class="agent-panel-tabs">
+                            <button class="agent-tab active" data-tab="output" onclick="switchAgentTab('output')">
+                              <span class="agent-tab-icon">🤖</span> Output
+                              <span class="agent-tab-badge" id="agentLineBadge" style="display:none">0</span>
+                            </button>
+                            <button class="agent-tab" data-tab="steps" onclick="switchAgentTab('steps')">
+                              <span class="agent-tab-icon">⚡</span> Steps
+                            </button>
+                          </div>
+                          <div class="agent-panel-right">
+                            <span class="agent-panel-status" id="agentPanelStatus">
+                  <span class="agent-status-dot"></span>
+                            <span id="agentOverlaySub">Idle</span>
+                            </span>
+                            <span class="agent-elapsed" id="agentElapsed">0s</span>
+                            <span class="agent-thought-tag" id="agentModeTag">—</span>
+                            <button class="btn btn-outline btn-sm" id="agentPauseBtn" onclick="pauseAgent()" style="font-size:0.65rem;padding:3px 8px;">⏸ Pause</button>
+                            <button class="btn btn-outline btn-sm" id="agentStopBtn" onclick="stopAgent()" style="font-size:0.65rem;padding:3px 8px;color:var(--critical)">⏹ Stop</button>
+                            <button class="agent-panel-minimize" onclick="toggleAgentPanel()" title="Toggle panel">
+                              <span id="agentMinIcon">▼</span>
+                            </button>
+                            <button class="agent-panel-close" onclick="closeAgentOverlay()" title="Close panel">✕</button>
+                          </div>
+                        </div>
+
+                        <!-- Tab: Steps (ReAct stepper + iteration) -->
+                        <div class="agent-tab-content" id="agentTabSteps" style="display:none">
+                          <div class="agent-steps-row">
+                            <!-- ReAct workflow stepper (horizontal) -->
+                            <div class="react-stepper" id="reactStepper">
+                              <div class="react-step" id="react-scan" data-step="scan">
+                                <div class="react-node react-node-scan"><span>🔍</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">SCAN</span>
+                                  <span class="react-detail" id="react-scan-detail">npm audit + outdated</span>
+                                </div>
+                              </div>
+                              <div class="react-arrow">→</div>
+                              <div class="react-step" id="react-observe" data-step="observe">
+                                <div class="react-node react-node-observe"><span>👁️</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">OBSERVE</span>
+                                  <span class="react-detail" id="react-observe-detail">Parse vulnerabilities</span>
+                                </div>
+                              </div>
+                              <div class="react-arrow">→</div>
+                              <div class="react-step" id="react-think" data-step="think">
+                                <div class="react-node react-node-think"><span>💡</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">THINK</span>
+                                  <span class="react-detail" id="react-think-detail">LLM plans strategy</span>
+                                </div>
+                              </div>
+                              <div class="react-arrow">→</div>
+                              <div class="react-step" id="react-act" data-step="act">
+                                <div class="react-node react-node-act"><span>⚡</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">ACT</span>
+                                  <span class="react-detail" id="react-act-detail">Execute fix strategy</span>
+                                </div>
+                              </div>
+                              <div class="react-arrow">→</div>
+                              <div class="react-step" id="react-evaluate" data-step="evaluate">
+                                <div class="react-node react-node-evaluate"><span>✅</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">EVALUATE</span>
+                                  <span class="react-detail" id="react-evaluate-detail">Check grade</span>
+                                </div>
+                              </div>
+                              <div class="react-arrow react-arrow-learn">↩</div>
+                              <div class="react-step" id="react-learn" data-step="learn">
+                                <div class="react-node react-node-learn"><span>🧠</span></div>
+                                <div class="react-info">
+                                  <span class="react-label">LEARN</span>
+                                  <span class="react-detail" id="react-learn-detail">Save to memory</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <!-- Iteration counter -->
+                            <div class="agent-iteration-bar" id="agentIterBar">
+                              <span class="agent-iter-label">Iter</span>
+                              <div class="agent-iter-dots" id="agentIterDots"></div>
+                              <span class="agent-iter-score" id="agentIterScore">—</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <!-- Tab: Output (thought stream) -->
+                        <div class="agent-tab-content" id="agentTabOutput">
+                          <div class="agent-thought-body" id="agentThoughtBody">
+                            <div class="agent-thought-line dim">Waiting for agent to start…</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+    </div><!-- /app-main -->
+    </div><!-- /app-shell -->
+
+    <footer class="footer">
+      <p>repo-fixer-agent v2.0 · Enterprise Security Scanner & Fixer</p>
+    </footer>
+
+    <!-- ============================================================ -->
+    <!--  SCRIPTS                                                        -->
+    <!-- ============================================================ -->
+    <script>
+    /* ── Theme ──────────────────────────────────────────────────── */
+    function getTheme() { return localStorage.getItem('theme') || 'dark'; }
+    function applyTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      document.getElementById('themeIcon').textContent = theme === 'dark' ? '🌙' : '☀️';
+      document.getElementById('themeLabel').textContent = theme === 'dark' ? 'Dark' : 'Light';
+    }
+    function toggleTheme() { applyTheme(getTheme() === 'dark' ? 'light' : 'dark'); }
+    applyTheme(getTheme());
+
+    /* ── Explorer ───────────────────────────────────────────────── */
+    function toggleExplorer() {
+      var sidebar = document.getElementById('explorerSidebar');
+      var reopen = document.getElementById('explorerReopen');
+      sidebar.classList.toggle('collapsed');
+      var isCollapsed = sidebar.classList.contains('collapsed');
+      reopen.style.display = isCollapsed ? 'block' : 'none';
+      localStorage.setItem('explorerCollapsed', isCollapsed ? '1' : '0');
+    }
+    (function () {
+      if (localStorage.getItem('explorerCollapsed') === '1') {
+        document.getElementById('explorerSidebar').classList.add('collapsed');
+        document.getElementById('explorerReopen').style.display = 'block';
+      }
+    })();
+
+    /* ── Toast ──────────────────────────────────────────────────── */
+    function showToast(message, type) {
+      var container = document.getElementById('toastContainer');
+      var toast = document.createElement('div');
+      toast.className = 'toast toast-' + (type || 'info');
+      toast.innerHTML = '<span>' + message + '</span><button onclick="this.parentElement.remove()">×</button>';
+      container.appendChild(toast);
+      setTimeout(function () { toast.classList.add('show'); }, 10);
+      setTimeout(function () { toast.classList.remove('show'); setTimeout(function () { toast.remove(); }, 300); }, 5000);
+    }
+    document.querySelectorAll('.alert-dismissible').forEach(function (el) {
+      setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { el.remove(); }, 300); }, 8000);
+    });
+    var params = new URLSearchParams(window.location.search);
+    if (params.get('error')) showToast(decodeURIComponent(params.get('error')), 'error');
+
+    /* ── Scan Overlay ───────────────────────────────────────────── */
+    var _scanStart = null;
+    var _scanTimerId = null;
+
+    function showScanOverlay(title) {
+      var overlay = document.getElementById('scanOverlay');
+      document.getElementById('scanOverlayTitle').textContent = title || 'Scanning Repository';
+      document.getElementById('scanOverlaySub').textContent = 'Analyzing dependencies & security posture';
+      overlay.classList.remove('hidden');
+
+      // Reset pipe steps
+      ['validate', 'deps', 'audit', 'outdated', 'report'].forEach(function (p) {
+        document.getElementById('pipe-' + p).className = 'scan-pipe-step';
+      });
+
+      // Reset feed
+      var feed = document.getElementById('scanLiveFeed');
+      feed.innerHTML = '<div class="scan-feed-line scan-feed-dim">Initializing scan engine…</div>';
+
+      // Create particles
+      createScanParticles();
+
+      // Timer
+      _scanStart = Date.now();
+      if (_scanTimerId) clearInterval(_scanTimerId);
+      var timerEl = document.getElementById('scanTimer');
+      timerEl.textContent = '0s';
+      _scanTimerId = setInterval(function () {
+        timerEl.textContent = ((Date.now() - _scanStart) / 1000).toFixed(0) + 's';
+      }, 1000);
+
+      // Animate pipeline
+      var feedMsgs = [
+        { step: 'validate', delay: 200,  msg: '✓ Project path validated' },
+        { step: 'deps',     delay: 900,  msg: '→ Analyzing package.json dependencies…' },
+        { step: 'deps',     delay: 1800, msg: '✓ Found dependency tree', done: true },
+        { step: 'audit',    delay: 2200, msg: '→ Running npm audit (security scan)…' },
+        { step: 'audit',    delay: 4500, msg: '✓ Security audit complete', done: true },
+        { step: 'outdated', delay: 5000, msg: '→ Checking for outdated packages…' },
+        { step: 'outdated', delay: 7000, msg: '✓ Outdated check complete', done: true },
+        { step: 'report',   delay: 7500, msg: '→ Generating comprehensive report…' },
+        { step: 'report',   delay: 9000, msg: '✓ Report ready — redirecting…', done: true },
+      ];
+
+      var prevStep = null;
+      feedMsgs.forEach(function (item) {
+        setTimeout(function () {
+          var stepEl = document.getElementById('pipe-' + item.step);
+          if (item.done) {
+            stepEl.classList.remove('pipe-active');
+            stepEl.classList.add('pipe-done');
+          } else {
+            if (prevStep && prevStep !== item.step) {
+              document.getElementById('pipe-' + prevStep).classList.remove('pipe-active');
+              document.getElementById('pipe-' + prevStep).classList.add('pipe-done');
+            }
+            stepEl.classList.add('pipe-active');
+          }
+          addFeedLine(item.msg, item.done ? 'success' : 'active');
+          prevStep = item.step;
+        }, item.delay);
+      });
+    }
+
+    // Alias for backward compat with scan.ejs references
+    var showScanProgress = showScanOverlay;
+
+    function addFeedLine(text, type) {
+      var feed = document.getElementById('scanLiveFeed');
+      var line = document.createElement('div');
+      line.className = 'scan-feed-line' + (type === 'success' ? ' scan-feed-ok' : type === 'active' ? ' scan-feed-active' : '');
+      line.textContent = text;
+      feed.appendChild(line);
+      feed.scrollTop = feed.scrollHeight;
+      while (feed.children.length > 8) feed.removeChild(feed.firstChild);
+    }
+
+    function createScanParticles() {
+      var container = document.getElementById('scanParticles');
+      container.innerHTML = '';
+      for (var i = 0; i < 30; i++) {
+        var p = document.createElement('div');
+        p.className = 'scan-particle';
+        p.style.left = Math.random() * 100 + '%';
+        p.style.top = Math.random() * 100 + '%';
+        p.style.animationDelay = (Math.random() * 3) + 's';
+        p.style.animationDuration = (2 + Math.random() * 4) + 's';
+        container.appendChild(p);
+      }
+    }
+
+    /* ── Agent Overlay ──────────────────────────────────────────── */
+    var _agentRunId = null;
+    var _agentSSE = null;
+    var _agentTimerId = null;
+    var _agentStart = null;
+    var _agentLineCount = 0;
+
+    function openAgentOverlay(runId) {
+      _agentRunId = runId;
+      _agentStart = Date.now();
+      var panel = document.getElementById('agentOverlay');
+      panel.classList.remove('hidden');
+      panel.classList.remove('minimized');
+      document.getElementById('agentMinIcon').textContent = '▼';
+      document.querySelectorAll('.react-step').forEach(function (el) { el.className = 'react-step'; });
+      document.getElementById('agentIterDots').innerHTML = '';
+      document.getElementById('agentIterScore').textContent = '—';
+      document.getElementById('agentThoughtBody').innerHTML = '<div class="agent-thought-line dim">Connecting to agent…</div>';
+      document.getElementById('agentPauseBtn').disabled = false;
+      document.getElementById('agentStopBtn').disabled = false;
+      document.getElementById('agentPauseBtn').textContent = '⏸ Pause';
+      document.getElementById('agentPauseBtn').onclick = pauseAgent;
+      document.getElementById('agentPanelStatus').classList.add('running');
+      document.getElementById('agentOverlaySub').textContent = 'Running…';
+      _agentLineCount = 0;
+
+      if (_agentTimerId) clearInterval(_agentTimerId);
+      var elapsedEl = document.getElementById('agentElapsed');
+      _agentTimerId = setInterval(function () {
+        elapsedEl.textContent = ((Date.now() - _agentStart) / 1000).toFixed(0) + 's';
+      }, 1000);
+
+      connectAgentSSE(runId);
+    }
+
+    function closeAgentOverlay() {
+      document.getElementById('agentOverlay').classList.add('hidden');
+      document.getElementById('agentPanelStatus').classList.remove('running');
+      if (_agentSSE) { _agentSSE.close(); _agentSSE = null; }
+      if (_agentTimerId) { clearInterval(_agentTimerId); _agentTimerId = null; }
+    }
+
+    function toggleAgentPanel() {
+      var panel = document.getElementById('agentOverlay');
+      var icon = document.getElementById('agentMinIcon');
+      if (panel.classList.contains('minimized')) {
+        panel.classList.remove('minimized');
+        icon.textContent = '▼';
+      } else {
+        panel.classList.add('minimized');
+        icon.textContent = '▲';
+      }
+    }
+
+    function switchAgentTab(tab) {
+      document.querySelectorAll('.agent-tab').forEach(function(t) { t.classList.remove('active'); });
+      document.querySelector('.agent-tab[data-tab="' + tab + '"]').classList.add('active');
+      document.getElementById('agentTabOutput').style.display = tab === 'output' ? '' : 'none';
+      document.getElementById('agentTabSteps').style.display = tab === 'steps' ? '' : 'none';
+    }
+
+    /* ── Drag-to-resize panel ──────────────────────────────────── */
+    (function() {
+      var handle = document.getElementById('agentPanelResize');
+      var panel = document.getElementById('agentOverlay');
+      var dragging = false;
+      var startY = 0;
+      var startH = 0;
+
+      handle.addEventListener('mousedown', function(e) {
+        dragging = true;
+        startY = e.clientY;
+        startH = panel.offsetHeight;
+        document.body.style.cursor = 'row-resize';
+        document.body.style.userSelect = 'none';
+        e.preventDefault();
+      });
+
+      document.addEventListener('mousemove', function(e) {
+        if (!dragging) return;
+        var newH = startH - (e.clientY - startY);
+        newH = Math.max(80, Math.min(window.innerHeight - 120, newH));
+        panel.style.height = newH + 'px';
+        panel.style.flex = 'none';
+      });
+
+      document.addEventListener('mouseup', function() {
+        if (dragging) {
+          dragging = false;
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+        }
+      });
+    })();
+
+    function connectAgentSSE(runId) {
+      if (_agentSSE) _agentSSE.close();
+      _agentSSE = new EventSource('/api/agent/stream/' + runId);
+      _agentSSE.onmessage = function (e) {
+        try { handleAgentEvent(JSON.parse(e.data)); } catch (err) { }
+      };
+      _agentSSE.onerror = function () {
+        addAgentThought('Connection lost. Agent may still be running.', 'error');
+      };
+    }
+
+    function handleAgentEvent(data) {
+      var ev = data.event;
+      if (ev === 'run:start') {
+        document.getElementById('agentModeTag').textContent = data.mode === 'ai' ? '🧠 AI Mode' : '📏 Rules Mode';
+        document.getElementById('agentModeTag').className = 'agent-thought-tag ' + (data.mode === 'ai' ? 'tag-ai' : 'tag-rules');
+        addAgentThought('Agent started — target: ' + data.targetGrade + ' grade (≥ ' + data.targetScore + ')', 'info');
+      } else if (ev === 'iter:start') {
+        addIterDot(data.iteration);
+        addAgentThought('━━━ Iteration ' + data.iteration + ' (' + data.mode + ') ━━━', 'heading');
+      } else if (ev === 'iter:scan:start') {
+        setReactStep('scan', 'active');
+        addAgentThought('🔍 Scanning project…', 'active');
+      } else if (ev === 'iter:scan:done') {
+        setReactStep('scan', 'done');
+        setReactStep('observe', 'done');
+        document.getElementById('react-scan-detail').textContent = 'Score: ' + data.score + ' (' + data.grade + ')';
+        addAgentThought('✓ Score: ' + data.score + '/100, grade: ' + data.grade + ', vulns: ' + data.vulns, 'success');
+        document.getElementById('agentIterScore').textContent = data.grade + ' ' + data.score;
+        document.getElementById('agentIterScore').style.color = data.score >= 75 ? 'var(--success)' : data.score >= 40 ? 'var(--warning)' : 'var(--critical)';
+      } else if (ev === 'iter:think:start') {
+        setReactStep('think', 'active');
+        addAgentThought('💡 Thinking about best strategy…', 'active');
+      } else if (ev === 'iter:thinking') {
+        updateLastThought('💭 ' + (data.partial || '').substring(0, 120) + '…');
+      } else if (ev === 'iter:think:done') {
+        setReactStep('think', 'done');
+        document.getElementById('react-think-detail').textContent = data.action;
+        addAgentThought('✓ Strategy: ' + data.action + ' (conf: ' + ((data.confidence || 0) * 100).toFixed(0) + '%)', 'success');
+        if (data.thinking) addAgentThought('   "' + data.thinking.substring(0, 150) + '"', 'thought');
+      } else if (ev === 'iter:act:start') {
+        setReactStep('act', 'active');
+        addAgentThought('⚡ Executing: ' + data.action + '…', 'active');
+      } else if (ev === 'iter:tool:start') {
+        addAgentThought('🔧 Tool: ' + data.tool + ' ' + JSON.stringify(data.parameters || {}), 'tool');
+      } else if (ev === 'iter:tool:done') {
+        addAgentThought((data.success ? '✓' : '✗') + ' ' + data.tool + ': ' + (data.summary || ''), data.success ? 'success' : 'error');
+      } else if (ev === 'iter:act:done') {
+        setReactStep('act', 'done');
+        document.getElementById('react-act-detail').textContent = data.action + (data.toolCallCount ? ' (' + data.toolCallCount + ' tools)' : '');
+      } else if (ev === 'iter:verify:start') {
+        setReactStep('evaluate', 'active');
+        addAgentThought('✅ Re-scanning to verify…', 'active');
+      } else if (ev === 'iter:verify:done') {
+        setReactStep('evaluate', 'done');
+        var d = data.afterScore - data.beforeScore;
+        addAgentThought('Score: ' + data.beforeScore + ' → ' + data.afterScore + ' (' + (d >= 0 ? '+' : '') + d + ')', data.improved ? 'success' : 'warn');
+        document.getElementById('agentIterScore').textContent = data.afterGrade + ' ' + data.afterScore;
+      } else if (ev === 'iter:learn') {
+        setReactStep('learn', 'done');
+        addAgentThought('🧠 Saved to memory', 'info');
+      } else if (ev === 'run:target_reached') {
+        addAgentThought('🎉 TARGET REACHED! Score: ' + data.score, 'success');
+        document.getElementById('agentOverlaySub').textContent = 'Target reached!';
+      } else if (ev === 'run:complete') {
+        addAgentThought('━━━ RUN COMPLETE ━━━', 'heading');
+        addAgentThought('Final: ' + (data.after ? data.after.score + '/100' : '—') + ' | Iters: ' + data.totalIterations + ' | ' + (data.duration / 1000).toFixed(1) + 's', 'info');
+        document.getElementById('agentOverlaySub').textContent = data.reachedTarget ? 'Target reached ✓' : 'Complete';
+        document.getElementById('agentPauseBtn').disabled = true;
+        document.getElementById('agentStopBtn').disabled = true;
+        if (_agentTimerId) { clearInterval(_agentTimerId); }
+        if (data.finalReportId) setTimeout(function () { window.location = '/scan/' + data.finalReportId; }, 3000);
+      } else if (ev === 'run:error') {
+        addAgentThought('✗ ERROR: ' + data.error, 'error');
+      } else if (ev === 'llm:status') {
+        addAgentThought('LLM: ' + (data.available ? '✓ ' + data.model : '✗ ' + data.mode + ' mode'), data.available ? 'info' : 'warn');
+      }
+    }
+
+    function setReactStep(stepName, state) {
+      if (state === 'active') {
+        document.querySelectorAll('.react-step').forEach(function (el) {
+          if (el.classList.contains('react-active')) el.classList.replace('react-active', 'react-done');
+        });
+      }
+      document.getElementById('react-' + stepName).className = 'react-step react-' + state;
+    }
+
+    function addIterDot(num) {
+      var dots = document.getElementById('agentIterDots');
+      var prev = dots.querySelector('.agent-iter-dot.active');
+      if (prev) { prev.classList.remove('active'); prev.classList.add('done'); }
+      var dot = document.createElement('div');
+      dot.className = 'agent-iter-dot active';
+      dot.textContent = num;
+      dots.appendChild(dot);
+    }
+
+    function addAgentThought(text, type) {
+      var body = document.getElementById('agentThoughtBody');
+      var line = document.createElement('div');
+      var classNames = 'agent-thought-line';
+      
+      // Map type to CSS class
+      if (type === 'heading') classNames += ' thought-heading';
+      else if (type === 'active') classNames += ' thought-active';
+      else if (type === 'success') classNames += ' thought-success';
+      else if (type === 'error') classNames += ' thought-error';
+      else if (type === 'warn') classNames += ' thought-warn';
+      else if (type === 'thought') classNames += ' thought-thought';
+      else if (type === 'tool') classNames += ' thought-tool';
+      else if (type === 'info') classNames += ' thought-info';
+      
+      line.className = classNames;
+      line.textContent = text;
+      body.appendChild(line);
+      
+      // Update line count badge
+      _agentLineCount++;
+      var badge = document.getElementById('agentLineBadge');
+      badge.textContent = _agentLineCount;
+      badge.style.display = '';
+      
+      // Auto-scroll to latest
+      setTimeout(function() {
+        body.scrollTop = body.scrollHeight;
+      }, 0);
+      
+      // Keep last 120 lines
+      while (body.children.length > 120) body.removeChild(body.firstChild);
+    }
+
+    function updateLastThought(text) {
+      var body = document.getElementById('agentThoughtBody');
+      var last = body.lastElementChild;
+      if (last && last.classList.contains('thought-thought')) {
+        last.textContent = text;
+      } else {
+        addAgentThought(text, 'thought');
+      }
+    }
+
+    function pauseAgent() {
+      if (!_agentRunId) return;
+      fetch('/api/agent/pause/' + _agentRunId, { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.status === 'paused') {
+          addAgentThought('⏸ Agent paused', 'warn');
+          document.getElementById('agentPauseBtn').textContent = '▶ Resume';
+          document.getElementById('agentPauseBtn').onclick = resumeAgent;
+        }
+      });
+    }
+
+    function resumeAgent() {
+      if (!_agentRunId) return;
+      fetch('/api/agent/resume/' + _agentRunId, { method: 'POST' }).then(function (r) { return r.json(); }).then(function (d) {
+        if (d.status === 'running') {
+          addAgentThought('▶ Agent resumed', 'info');
+          document.getElementById('agentPauseBtn').textContent = '⏸ Pause';
+          document.getElementById('agentPauseBtn').onclick = pauseAgent;
+        }
+      });
+    }
+
+    function stopAgent() {
+      if (!_agentRunId) return;
+      if (!confirm('Stop the agent?')) return;
+      fetch('/api/agent/stop/' + _agentRunId, { method: 'POST' }).then(function () {
+        addAgentThought('⏹ Stopped by user', 'error');
+        document.getElementById('agentPauseBtn').disabled = true;
+        document.getElementById('agentStopBtn').disabled = true;
+      });
+    }
+
+    /* ── Folder browser ─────────────────────────────────────────── */
+    var currentBrowsePath = '';
+    function openFolderBrowser() {
+      document.getElementById('folderModal').classList.remove('hidden');
+      browseTo('');
+    }
+    function closeFolderBrowser() { document.getElementById('folderModal').classList.add('hidden'); }
+    document.getElementById('folderModal').addEventListener('click', function (e) { if (e.target === this) closeFolderBrowser(); });
+
+    async function browseTo(dirPath) {
+      var body = document.getElementById('modalBody');
+      body.innerHTML = '<div class="browse-loading"><div class="spinner" style="margin:0 auto 12px;width:32px;height:32px;"></div>Loading…</div>';
+      try {
+        var url = '/api/browse' + (dirPath ? '?path=' + encodeURIComponent(dirPath) : '');
+        var res = await fetch(url);
+        if (!res.ok) throw new Error('Failed to read directory');
+        var data = await res.json();
+        currentBrowsePath = data.current;
+        document.getElementById('currentPathDisplay').textContent = data.current;
+        document.getElementById('selectedPathDisplay').textContent = data.current;
+        document.getElementById('pkgBadge').classList.toggle('hidden', !data.hasPackageJson);
+
+        var html = '<ul class="browse-list">';
+        if (data.parent) {
+          html += '<li class="browse-item parent-dir" onclick="browseTo(\'' + escapeAttr(data.parent) + '\')">';
+          html += '<span class="browse-item-icon">⬆️</span><span class="browse-item-name">..</span></li>';
+        }
+        if (data.directories.length === 0 && !data.parent) html += '<div class="browse-empty">No subdirectories found</div>';
+        data.directories.forEach(function (dir) {
+          html += '<li class="browse-item" onclick="browseTo(\'' + escapeAttr(dir.path) + '\')">';
+          html += '<span class="browse-item-icon">📁</span><span class="browse-item-name">' + escapeHtml(dir.name) + '</span>';
+          if (dir.hasPackageJson) html += '<span class="browse-item-badge">📦 npm</span>';
+          html += '</li>';
+        });
+        html += '</ul>';
+        body.innerHTML = html;
+      } catch (err) {
+        body.innerHTML = '<div class="browse-empty">⚠️ ' + escapeHtml(err.message) + '</div>';
+      }
+    }
+
+    function selectFolder() {
+      if (currentBrowsePath) {
+        document.getElementById('targetPathInput').value = currentBrowsePath;
+        closeFolderBrowser();
+      }
+    }
+    function escapeHtml(str) { var d = document.createElement('div'); d.textContent = str; return d.innerHTML; }
+    function escapeAttr(str) { return str.replace(/\\/g, '\\\\').replace(/'/g, "\\'"); }
+
+    /* ── Delete ops ─────────────────────────────────────────────── */
+    function deleteProject(projectPath, projectName) {
+      if (!confirm('Delete project "' + projectName + '" and all its scans?')) return;
+      fetch('/api/project', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectPath: projectPath })
+      }).then(function (r) { return r.json(); }).then(function (data) {
+        if (data.success) { showToast('Deleted scans for ' + projectName, 'success'); setTimeout(function () { window.location.reload(); }, 800); }
+        else showToast(data.error || 'Failed', 'error');
+      }).catch(function (e) { showToast(e.message, 'error'); });
+    }
+
+    function deleteScan(scanId) {
+      if (!confirm('Delete this scan report?')) return;
+      fetch('/api/scans/' + encodeURIComponent(scanId), { method: 'DELETE' })
+        .then(function (r) { return r.json(); }).then(function (data) {
+          if (data.success) { showToast('Deleted', 'success'); setTimeout(function () { window.location.reload(); }, 800); }
+          else showToast(data.error || 'Failed', 'error');
+        }).catch(function (e) { showToast(e.message, 'error'); });
+    }
+
+    /* ── AI Intelligence polling ───────────────────────────────── */
+    async function loadAIIntel() {
+      // LLM status
+      try {
+        var llm = await fetch('/api/llm/status').then(function(r){return r.json();});
+        var pill = document.getElementById('llmPill');
+        var dot  = document.getElementById('llmDot');
+        var lbl  = document.getElementById('llmLabel');
+        var namEl = document.getElementById('aiEngineName');
+        var statEl = document.getElementById('aiEngineStatus');
+        var modeEl = document.getElementById('aiEngineMode');
+        var dotEl  = document.getElementById('aiEngineDot');
+        if (llm.available) {
+          pill.classList.add('llm-ok'); dot.className = 'llm-dot llm-dot-ok';
+          lbl.textContent = llm.model || llm.provider || 'AI Connected';
+          if (namEl) namEl.textContent = llm.model || llm.provider;
+          if (statEl) statEl.textContent = '● Connected';
+          if (modeEl) modeEl.textContent = 'Provider: ' + (llm.provider || 'ollama');
+          if (dotEl) dotEl.className = 'ai-dot ai-dot-ok';
+        } else {
+          pill.classList.add('llm-off'); dot.className = 'llm-dot llm-dot-off';
+          lbl.textContent = 'Rules Mode';
+          if (namEl) namEl.textContent = 'No LLM — Rules Fallback';
+          if (statEl) { statEl.textContent = '○ Offline'; statEl.style.color = 'var(--warning)'; }
+          if (modeEl) modeEl.textContent = 'Start Ollama to enable AI mode';
+          if (dotEl) dotEl.className = 'ai-dot ai-dot-off';
+        }
+      } catch(e) {}
+      // Memory stats
+      try {
+        var mem = await fetch('/api/memory/stats').then(function(r){return r.json();});
+        var strats = mem.strategies || 0;
+        var pkgs = mem.packages || 0;
+        var fails = mem.failures || 0;
+        var memValEl = document.getElementById('aiMemVal');
+        var memRateEl = document.getElementById('aiMemRate');
+        var memFailEl = document.getElementById('aiMemFailures');
+        if (memValEl) memValEl.textContent = strats + ' strategies · ' + pkgs + ' package fixes';
+        if (memRateEl) memRateEl.textContent = fails > 0 ? fails + ' failure pattern' + (fails>1?'s':'') + ' recorded' : 'No failures recorded yet';
+        if (memFailEl) memFailEl.textContent = strats === 0 ? 'Run an agent to build memory' : 'Memory dir: memory/';
+      } catch(e) {}
+      // Agent runs
+      try {
+        var runs = await fetch('/api/agent/runs').then(function(r){return r.json();});
+        var finishedRuns = runs.filter(function(r){return r.status==='completed'||r.status==='failed'||r.status==='stopped';});
+        var projEl = document.getElementById('aiRunProject');
+        var detEl  = document.getElementById('aiRunDetail');
+        var statREl = document.getElementById('aiRunStatus');
+        if (finishedRuns.length > 0) {
+          var last = finishedRuns[0];
+          var projName = (last.targetPath || '').split('/').pop();
+          if (projEl) projEl.textContent = projName || last.targetPath || '—';
+          if (detEl) detEl.textContent = last.iterations + ' iter · ' + last.mode + ' mode · target ' + last.targetGrade;
+          if (statREl) { statREl.textContent = last.status === 'completed' ? '✓ Completed' : last.status === 'failed' ? '✗ Failed' : '⏹ Stopped'; statREl.style.color = last.status==='completed'?'var(--success)':last.status==='failed'?'var(--critical)':'var(--warning)'; }
+        } else if (projEl) { projEl.textContent = 'No runs yet'; }
+        // Active run → update banner
+        var active = runs.find(function(r){return r.status==='running'||r.status==='paused';});
+        var banner = document.getElementById('globalAgentBanner');
+        if (active) {
+          banner.className = 'global-agent-banner visible' + (active.status==='paused'?' gab-paused':'');
+          document.getElementById('gabStatus').textContent = active.status;
+          var pName = (active.targetPath||'').split('/').pop();
+          document.getElementById('gabStep').textContent = '— ' + pName + ' (' + active.iterations + ' iter)';
+          document.getElementById('gabLink').onclick = function(e){ e.preventDefault(); openAgentOverlay(active.runId); };
+        } else { banner.className = 'global-agent-banner'; }
+      } catch(e) {}
+    }
+    loadAIIntel();
+    setInterval(loadAIIntel, 8000);
+
+    /* ── Agent status polling (keep legacy banner working) ─────── */
+    function pollAgentStatus() {
+      fetch('/api/agent/runs').then(function(r){return r.json();}).then(function(runs){
+        var active = runs.find(function(r){return r.status==='running'||r.status==='paused';});
+        var banner = document.getElementById('globalAgentBanner');
+        if (active) {
+          banner.className = 'global-agent-banner visible' + (active.status==='paused'?' gab-paused':'');
+          document.getElementById('gabStatus').textContent = active.status;
+          var pn = (active.targetPath||'').split('/').pop();
+          document.getElementById('gabStep').textContent = '— ' + pn + ' (' + active.iterations + ' iter)';
+          document.getElementById('gabLink').onclick = function(e){e.preventDefault();openAgentOverlay(active.runId);};
+        } else { banner.className = 'global-agent-banner'; }
+      }).catch(function(){});
+    }
+    setInterval(pollAgentStatus, 5000);
+  </script>
+  </body>
+
+</html>

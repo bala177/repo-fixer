@@ -1,0 +1,10 @@
+node_modules/
+.agent.pid
+logs/
+reports/*.json
+!reports/.gitkeep
+memory/strategies.json
+memory/packages.json
+memory/failures.json
+.env
+*.log
